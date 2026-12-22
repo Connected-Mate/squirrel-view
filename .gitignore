@@ -1,0 +1,7 @@
+# Only publish the source and rebuild instructions.
+*
+!/.gitignore
+!/README.md
+!/make.sh
+!/src/
+!/src/*.py
