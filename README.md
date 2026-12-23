@@ -37,3 +37,7 @@ In long runs on this Mac, Cycles sometimes drew the squirrel's limbs as black sh
 In a rebuild the acorns and the straw in the hollow lie a little differently, because this film's pile was made before my last changes to the hollow and the acorn.
 
 Only source code is included. Run the build locally to generate the assets, frames, audio and final video.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
