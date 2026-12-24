@@ -91,7 +91,14 @@ def scatter(name, meshes, pos, eul, scl, idx):
     me = bpy.data.meshes.new(name + '_pts'); me.vertices.add(n); me.vertices.foreach_set('co', pos.ravel())
     a = me.attributes.new('rot', 'FLOAT_VECTOR', 'POINT'); a.data.foreach_set('vector', np.asarray(eul, np.float32).ravel()); a = me.attributes.new('scl', 'FLOAT_VECTOR', 'POINT'); a.data.foreach_set('vector', scl.ravel())
     a = me.attributes.new('idx', 'INT', 'POINT'); a.data.foreach_set('value', np.asarray(idx, np.int32)); me.update(); o = obj(me, name)
-    m = o.modifiers.new('s', 'NODES'); m.node_group = _inst_tree(); m[[s for s in m.node_group.interface.items_tree if s.name == 'Set'][0].identifier] = co; return o
+    m = o.modifiers.new('s', 'NODES')
+    m.node_group = _inst_tree()
+    socket = next(s.identifier for s in m.node_group.interface.items_tree if s.name == 'Set')
+    if bpy.app.version >= (5, 2, 0):  # Modifier inputs became RNA properties in 5.2.
+        getattr(m.properties.inputs, socket).value = co
+    else:
+        m[socket] = co
+    return o
 
 def euler_from(X, Z):
     """XYZ euler angles of the frame with x-axis X and z-axis ~Z (n x 3 arrays)."""

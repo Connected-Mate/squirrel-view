@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14281f" />
+    <meta name="color-scheme" content="dark" />
+    <title>Squirrel View — Aventure en monde ouvert</title>
+    <meta
+      name="description"
+      content="Incarne un écureuil roux dans une forêt en 3D. Grimpe aux arbres, saute de branche en branche et pars à la recherche de six glands dorés."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://connected-mate.github.io/squirrel-view/" />
+    <meta property="og:title" content="Squirrel View" />
+    <meta
+      property="og:description"
+      content="An open-world squirrel game. Climb, leap and explore the woods, from the river to the treetops."
+    />
+    <meta property="og:image" content="https://connected-mate.github.io/squirrel-view/media/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
+    <link rel="license" href="LICENSE.txt" />
+    <link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="media/share.jpg" as="image" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="game.js"></script>
+  </head>
+  <body>
+    <div role="region" data-label="game" aria-label="Jeu">
+      <canvas id="world" tabindex="-1" aria-label="Forêt en 3D" data-label="world"></canvas>
+    </div>
+    <div class="vignette" aria-hidden="true"></div>
+    <main id="menu" inert>
+      <header>
+        <img src="assets/mark.svg" width="52" height="48" alt="" />
+        <nav>
+          <button id="about" data-i="about">À propos</button>
+          <button id="language" lang="en" aria-label="EN · English">EN</button>
+          <button class="sound round" aria-label="Son">
+            <svg aria-hidden="true"><use href="assets/icons.svg#volume" /></svg>
+          </button>
+        </nav>
+      </header>
+      <div class="hero">
+        <p class="eyebrow"><span data-i="tag">Aventure en monde ouvert</span></p>
+        <h1>Squirrel <i>View</i></h1>
+        <p class="tagline" data-i="tagline">
+          Grimpe aux arbres, bondis de branche en branche et explore la forêt à ta façon.
+        </p>
+        <div class="actions">
+          <button id="play" class="pill primary" disabled>
+            <span data-i="play">Jouer</span
+            ><svg aria-hidden="true"><use href="assets/icons.svg#arrow" /></svg>
+          </button>
+          <button id="help" class="pill secondary">
+            <svg aria-hidden="true"><use href="assets/icons.svg#keys" /></svg
+            ><span data-i="help">Commandes</span>
+          </button>
+        </div>
+      </div>
+      <footer>
+        <span class="save-hint"
+          ><svg aria-hidden="true"><use href="assets/icons.svg#saved" /></svg
+          ><span id="save-note" data-i="auto">Sauvegarde automatique</span></span
+        >
+        <a href="https://github.com/Connected-Mate/squirrel-view" target="_blank" rel="noopener"
+          >GitHub <svg aria-hidden="true"><use href="assets/icons.svg#external" /></svg
+        ></a>
+      </footer>
+    </main>
+    <section id="hud" data-view="first" hidden aria-label="Jeu" data-label="game">
+      <div class="counts glass">
+        <button id="inspect" data-label="inspect">
+          <svg aria-hidden="true"><use href="assets/icons.svg#acorn" /></svg><b id="bag">0</b>
+        </button>
+        <span data-label="stash"
+          ><svg aria-hidden="true"><use href="assets/icons.svg#home" /></svg><b id="bank">0</b></span
+        >
+        <span data-label="gold" class="gold"
+          ><svg aria-hidden="true"><use href="assets/icons.svg#star" /></svg><b id="gold">0</b
+          ><small>/6</small></span
+        >
+      </div>
+      <div class="heading" aria-hidden="true">
+        <canvas id="compass" width="600" height="82"></canvas>
+        <span id="distance"></span>
+      </div>
+      <div class="tools">
+        <button id="sniff" class="round glass" data-label="sniff">
+          <svg aria-hidden="true"><use href="assets/icons.svg#scent" /></svg>
+        </button>
+        <button id="map" class="round glass" data-label="map">
+          <svg aria-hidden="true"><use href="assets/icons.svg#map" /></svg>
+        </button>
+        <button id="pause" class="round glass" data-label="pause">
+          <svg aria-hidden="true"><use href="assets/icons.svg#pause" /></svg>
+        </button>
+      </div>
+      <div id="objective">
+        <div id="zone"></div>
+        <div id="mission"></div>
+      </div>
+      <div id="toast" role="status"></div>
+      <div id="tip" class="glass" hidden></div>
+      <div id="shortcuts" class="glass" hidden></div>
+      <div id="scent" hidden><span>◆</span><strong></strong></div>
+      <div id="touch">
+        <div id="stick" class="stick" aria-hidden="true"><span></span></div>
+        <button id="act" data-label="climb">
+          <svg aria-hidden="true"><use href="assets/icons.svg#climb" /></svg>
+        </button>
+        <button id="jump" data-label="jump">
+          <svg aria-hidden="true"><use href="assets/icons.svg#jump" /></svg>
+        </button>
+      </div>
+    </section>
+    <dialog id="panel" aria-labelledby="panel-title">
+      <div class="panel-title">
+        <h2 id="panel-title"></h2>
+        <button id="back" class="round" data-label="back">
+          <svg aria-hidden="true"><use href="assets/icons.svg#close" /></svg>
+        </button>
+      </div>
+      <section id="pause-panel" hidden>
+        <p id="pause-text"></p>
+        <div class="menu-list">
+          <button id="continue" class="pill primary">
+            <span data-i="resume"></span><svg aria-hidden="true"><use href="assets/icons.svg#arrow" /></svg>
+          </button>
+          <button id="open-map"><span data-i="map"></span><kbd>M</kbd></button>
+          <button id="open-help">
+            <span data-i="help"></span><svg aria-hidden="true"><use href="assets/icons.svg#keys" /></svg>
+          </button>
+          <button id="return">
+            <span data-i="returnHome"></span
+            ><svg aria-hidden="true"><use href="assets/icons.svg#home" /></svg>
+          </button>
+          <button id="title-screen">
+            <span data-i="saveExit"></span><svg aria-hidden="true"><use href="assets/icons.svg#saved" /></svg>
+          </button>
+        </div>
+        <div class="options">
+          <button id="minimal" class="round glass" data-label="minimal">
+            <svg aria-hidden="true"><use href="assets/icons.svg#camera" /></svg>
+          </button>
+          <button class="sound round glass">
+            <svg aria-hidden="true"><use href="assets/icons.svg#volume" /></svg>
+          </button>
+          <button id="fullscreen" class="round glass" data-label="fullscreen">
+            <svg aria-hidden="true"><use href="assets/icons.svg#fullscreen" /></svg>
+          </button>
+          <button id="graphics" class="glass"></button>
+        </div>
+      </section>
+      <section id="help-panel" hidden>
+        <div id="bindings"></div>
+        <p data-i="hint"></p>
+        <button id="ready" class="pill primary" data-i="understood"></button>
+      </section>
+      <section id="about-panel" hidden>
+        <p data-i="story"></p>
+        <p data-i="credit"></p>
+        <div class="menu-list">
+          <a href="https://github.com/Zambrini/squirrel-view-opus-5-6" target="_blank" rel="noopener"
+            ><span data-i="source"></span
+            ><svg aria-hidden="true"><use href="assets/icons.svg#external" /></svg
+          ></a>
+          <a href="https://x.com/danielzambrini/status/2135352552531108343" target="_blank" rel="noopener"
+            ><span data-i="post"></span><svg aria-hidden="true"><use href="assets/icons.svg#external" /></svg
+          ></a>
+          <a href="https://github.com/Connected-Mate/squirrel-view" target="_blank" rel="noopener"
+            ><span data-i="gameCode"></span
+            ><svg aria-hidden="true"><use href="assets/icons.svg#external" /></svg
+          ></a>
+        </div>
+      </section>
+      <section id="map-panel" hidden>
+        <div class="map-frame">
+          <canvas id="atlas" data-label="map" width="960" height="840"></canvas>
+          <div class="map-zoom">
+            <button id="enlarge" class="round" data-label="zoomIn">+</button>
+            <button id="reduce" class="round" data-label="zoomOut">−</button>
+          </div>
+        </div>
+        <div class="map-list">
+          <p id="map-caption"></p>
+          <div id="places"></div>
+          <button id="clear-pin" data-i="clear"></button>
+        </div>
+      </section>
+    </dialog>
+    <div id="splash" role="status">
+      <img src="assets/mark.svg" width="75" height="68" alt="" />
+      <span id="loading" data-i="loading">La forêt prend vie…</span>
+      <progress max="1" value=".06" id="progress" aria-label="Chargement"></progress>
+      <button class="pill primary" id="retry" hidden data-i="retry">Réessayer</button>
+      <noscript>Active JavaScript pour jouer.</noscript>
+    </div>
+  </body>
+</html>

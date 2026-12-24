@@ -1,0 +1,4 @@
+# Bundled Three.js includes GLSL strings with their original whitespace.
+docs/game.js linguist-generated=true -whitespace
+game/oak.js linguist-generated=true
+docs/models/*.bin binary

@@ -1,8 +1,24 @@
-# Only publish the source and rebuild instructions.
+# Generated work stays out of Git. Pages serves only docs/.
 *
 !/.gitignore
+!/.gitattributes
 !/README.md
+!/RENDERING.md
 !/make.sh
 !/src/
 !/src/*.py
 !/LICENSE
+!/docs/
+!/docs/**
+!/game/
+!/game/*.js
+!/tools/
+!/tools/*.py
+!/tools/*.sh
+!/tools/*.mjs
+!/tests/
+!/tests/*.mjs
+!/package.json
+!/package-lock.json
+!/requirements.txt
+**/.DS_Store

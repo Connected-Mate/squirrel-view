@@ -1,43 +1,88 @@
 # Squirrel View
 
-`squirrel_view.mp4` is a 30-second, 1920 × 1080, 30 fps film: an oak wood seen through the eyes of a red squirrel.
+**[Jouer dans le navigateur](https://connected-mate.github.io/squirrel-view/)** · [Code original de Daniel Zambrini](https://github.com/Zambrini/squirrel-view-opus-5-6) · [Publication sur X](https://x.com/danielzambrini/status/2135352552531108343)
 
-Everything in it is made by the code in `src/`. There are no photos, scans, downloaded models, stock sounds or generative video/image models.
+Tu te réveilles dans le creux d’un chêne, les pattes posées sur un nid de brindilles. Sors sur la branche moussue. Tu peux bondir vers l’arbre d’en face, descendre le long du tronc ou plonger dans la rivière. La forêt se construit au fil de tes déplacements. La caméra reste à hauteur des yeux de l’écureuil.
 
-## What happens
+[![Vue depuis la branche du Grand Chêne dans le jeu](docs/media/share.jpg)](https://connected-mate.github.io/squirrel-view/)
 
-| Time | |
-|---|---|
-| 0.0 | Eyelids open inside a tree hollow, a sniff, paws on the rim, out through the hole |
-| 3.6 | Run along a mossy limb to its tip |
-| 8.0 | Look down, judge the distance, crouch |
-| 9.6 | The leap, in slow motion, and the landing |
-| 12.8 | Down a trunk, across the forest floor, over a log |
-| 17.3 | An acorn: sniffed, picked up and turned in the paws |
-| 21.3 | A hawk's shadow, a look up, and the sprint home |
-| 26.0 | Up the oak, into the hollow, the acorn joins the hoard |
-| 28.2 | One last look out, and the eyes close |
+## Explorer
 
-## How it is made
+- Les glands se ramassent au passage. Reviens au Grand Chêne pour les déposer dans ta réserve.
+- Six glands dorés se cachent près des lieux indiqués sur la carte. Tu peux les chercher dans l’ordre que tu veux, ou simplement explorer. Les chutes sont sans danger.
+- Avance contre un tronc pour t’y accrocher. Monte, descends ou tourne autour de l’arbre pour rejoindre une branche. Si tu te perds, le menu de pause permet de rentrer au nid.
+- Le navigateur sauvegarde ta position, tes découvertes, ton repère et les glands ramassés sur cet appareil. Le jeu reste accessible si le stockage local est désactivé, mais ta progression sera perdue à la fermeture.
 
-1. **Assets**: Python/NumPy scripts write the oak bark, leaves with veins, trees, moss, ferns, mushrooms, acorns, litter and the furred paws as meshes, hair curves and textures.
-2. **Performance**: `film.py` bakes the squirrel's 30 seconds: eye path, gaze, focus, pupil, eyelids, footfalls and the acorn.
-3. **Picture**: Blender's Cycles path tracer renders each frame from that eye with a 100° fisheye lens, depth of field, motion blur and a physical sky. Output is linear EXR.
-4. **Finish**: `post.py` averages out render noise along the known camera path, then adds the light shafts, dust in the air, glare, eyelids, tone curve and grain.
-5. **Sound**: `audio.py` synthesises the whole track from the same baked performance, so every footfall lands on its frame.
+## Commandes
 
-## Rebuild
+| Action | Clavier et souris |
+| --- | --- |
+| Se déplacer | **ZQSD** ou **WASD** |
+| Regarder autour de soi | Souris, ou clic maintenu et glissement si le pointeur reste libre |
+| Courir, sauter | **Maj**, **Espace** |
+| S’accrocher ou rejoindre une branche à portée | **E** |
+| Flairer le gland le plus proche | **V** ou clic droit |
+| Examiner un gland ramassé | **G** ou clic gauche |
+| Ouvrir la carte et poser un repère | **M** puis clic sur la carte |
+| Masquer les indications, basculer en plein écran, couper le son | **I**, **F**, **B** |
+| Afficher les commandes, mettre en pause | **H**, **Échap** ou **P** |
 
-`./make.sh` runs every step in order and overwrites `squirrel_view.mp4`. It needs Blender 5.1, ffmpeg and Python 3.13 with NumPy, SciPy, Numba, OpenCV, OpenEXR and scikit-image. Set `PY` to that Python if it is not the default `python3`.
+Sur écran tactile, utilise le joystick gauche pour avancer et fais glisser le doigt à droite pour regarder autour de toi. Pousse le joystick à fond pour courir. Touche le compteur de glands pour en examiner un.
 
-The picture takes about 16 seconds a frame on an M3 Pro, roughly 4 hours in all. It can be stopped and started again: finished frames are kept in `build/`. Delete that folder to start from nothing.
+Le jeu nécessite WebGL 2 avec accélération graphique. Les menus sont disponibles en français et en anglais. Le mode **Élevés** privilégie la résolution. Le mode **Éco** allège les effets sur les appareils plus modestes.
 
-In long runs on this Mac, Cycles sometimes drew the squirrel's limbs as black shapes. I did not find the cause; the GPU running short of memory is my best guess. So `render.py` renders at most 50 frames per Blender process and checks every frame for black holes. If it finds one, it throws that run away and `make.sh` starts it again.
+## Exécuter le jeu en local
 
-In a rebuild the acorns and the straw in the hollow lie a little differently, because this film's pile was made before my last changes to the hollow and the acorn.
+Le dossier [docs/](docs/) contient la version complète publiée sur GitHub Pages. Un simple serveur HTTP suffit pour y jouer.
 
-Only source code is included. Run the build locally to generate the assets, frames, audio and final video.
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
 
-## License
+Ouvre [localhost sur le port 8000](http://127.0.0.1:8000/). Les modèles, textures, sons, polices et scripts sont servis avec le jeu.
 
-This project is licensed under the [MIT License](LICENSE).
+## Développer et tester
+
+Avec Node.js 22.12 ou plus récent et npm, utilise les versions du fichier de verrouillage.
+
+```sh
+npm ci
+npm run build
+npm test
+npm start
+```
+
+Le serveur de développement reproduit le chemin de Pages à l’adresse [127.0.0.1:8000/squirrel-view/](http://127.0.0.1:8000/squirrel-view/). Relance `npm run build` après toute modification de [game/](game/). Le script compile les modules et Three.js dans `docs/game.js`.
+
+Les tests du navigateur lancent leur propre serveur. La variable `SITE` permet de tester une version déjà publiée.
+
+```sh
+npx playwright install chromium webkit
+npm run test:browser
+MOBILE=1 BROWSER=webkit npm run test:browser
+AUDIT=1 BROWSER=chrome SITE=https://connected-mate.github.io/squirrel-view/ npm run test:browser
+```
+
+La dernière commande utilise une installation locale de Google Chrome et contrôle aussi l’accessibilité de l’écran d’accueil. Pour publier, versionne les changements de `docs/` avec les sources. GitHub Pages sert le dossier `/docs` de la branche `main`.
+
+## Fabrication de la forêt
+
+- [world.js](game/world.js) génère le relief, les troncs, les branches, les cours d’eau et les objets à ramasser. Les secteurs sont reproductibles quand on revient sur ses pas.
+- [player.js](game/player.js) simule les déplacements à 90 pas par seconde. La physique utilise des mesures de la branche d’origine pour caler les appuis de l’écureuil.
+- [renderer.js](game/renderer.js), [squirrel.js](game/squirrel.js) et [optics.js](game/optics.js) assurent le rendu 3D, l’animation des pattes et les effets optiques. L’éclairage et la profondeur de champ en temps réel diffèrent des images précalculées dans Blender Cycles.
+
+Les données 3D sont déjà incluses. Pour les régénérer, travaille dans une copie propre avec Python 3.13 et Blender 5.2. Le script écrit ses fichiers intermédiaires dans `build/`, puis remplace les textures et modèles du jeu ainsi que `game/oak.js`. La variable `BLENDER` permet de préciser le chemin de l’exécutable.
+
+```sh
+python3.13 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+./tools/bake.sh
+npm run build
+```
+
+## Origine et licences
+
+Adaptation interactive de [Squirrel View de Daniel Zambrini](https://github.com/Zambrini/squirrel-view-opus-5-6/tree/58a137cf65fce8c2e81041c948b04234eba3e2e8), sous [licence MIT](LICENSE). Les générateurs Python d’origine fournissent notamment le chêne, le nid, les pattes, les glands et les plantes. La [documentation initiale](RENDERING.md) décrit le rendu du court métrage.
+
+Le jeu utilise [Three.js](docs/THREE-LICENSE.txt) et les polices [DM Sans](docs/fonts/dm-sans-LICENSE.txt) et [Instrument Serif](docs/fonts/instrument-serif-LICENSE.txt). L’ambiance forestière, le ruisseau et les bruitages ont été créés pour le jeu avec Sound. L’image de partage est une capture du jeu.
