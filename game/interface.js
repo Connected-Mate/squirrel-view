@@ -139,7 +139,15 @@ export class Interface {
                 : 'wildHint';
     text('zone', region);
     text('mission', t(mission));
-    const state = p.climb ? 'climb' : p.water ? 'swim' : p.grounded ? p.lastFloor : 'air';
+    const state = p.atTop
+      ? 'summit'
+      : p.climb
+        ? 'climb'
+        : p.water
+          ? 'swim'
+          : p.grounded
+            ? p.lastFloor
+            : 'air';
     $('inspect').setAttribute('aria-pressed', String(p.keepNut));
     $('hud').classList.toggle(
       'examining',
@@ -164,11 +172,25 @@ export class Interface {
         lang,
       );
     }
-    if ($('hud').dataset.motion !== state) $('hud').dataset.motion = state;
+    if ($('hud').dataset.motion !== state) {
+      $('hud').dataset.motion = state;
+      if (p.atTop) {
+        this.toast(t('summit'), 2);
+        this.showSummitUntil = p.elapsed + 5;
+      }
+    }
     if (this.until < p.elapsed) $('toast').classList.remove('show');
+    const resting = p.support?.limb?.crown && !p.brace && p.speed < 0.1;
+    if (resting && !this.resting) this.showEdgeUntil = p.elapsed + 4;
+    this.resting = resting;
     let hint = '',
       key = '';
-    if (p.climb) {
+    if (p.atTop) {
+      if (p.elapsed < this.showSummitUntil) {
+        hint = 'stepOut';
+        key = 'E';
+      }
+    } else if (p.climb) {
       if (p.ledge) {
         hint = 'branch';
         key = 'E';
@@ -176,9 +198,13 @@ export class Interface {
         hint = 'upDown';
         key = lang === 'fr' ? 'Z / S' : 'W / S';
       }
-    } else if (p.nearest && !p.water && p.noGrab <= 0) {
+    } else if (p.brace) hint = 'release';
+    else if (p.nearest && !p.water && p.noGrab <= 0) {
       hint = 'climb';
       key = 'E';
+    } else if (resting && p.elapsed < this.showEdgeUntil) {
+      hint = 'edge';
+      key = t('space');
     } else if (p.support?.limb?.id === 'home-0' && p.z < -14.6 && Math.abs(p.yaw) < 0.81) {
       hint = 'gap';
       key = t('space');
@@ -191,9 +217,12 @@ export class Interface {
       if (hint) {
         $('tip').replaceChildren(keys(t(hint), key && !touch ? [key] : []));
         if (touch && key) {
-          const icon = document.querySelector(hint === 'gap' ? '#jump svg' : '#act svg').cloneNode(true);
+          const icon = document
+            .querySelector(hint === 'gap' || hint === 'edge' ? '#jump svg' : '#act svg')
+            .cloneNode(true);
           $('tip').prepend(icon);
         }
+        if (hint === 'stepOut') $('tip').append(keys(t('down'), [touch ? '↓' : 'S']));
       }
     }
     $('shortcuts').hidden = touch || p.elapsed > 26;

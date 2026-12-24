@@ -17,6 +17,7 @@ const { hypot, sin, cos, abs, max, min, atan2, exp, sqrt } = Math;
 const GRAVITY = 18.6;
 const RADIUS = 0.173;
 const GROUND_STEP = 0.32;
+const WALK_PITCH = -Math.PI / 30; // Six degrees above the horizontal.
 const RUN = 4.45,
   SPRINT = 7.65;
 
@@ -59,6 +60,11 @@ export function branchAt(limb, x, z, padding = 0.115) {
 }
 
 export function surface(local, x, z, ceiling, previous = null) {
+  // If two treetops intersect, keep the branch the player chose until a jump.
+  if (previous?.limb?.crown) {
+    const perch = branchAt(previous.limb, x, z, 0.19);
+    if (perch && perch.y <= ceiling) return { ...perch, type: 'branch' };
+  }
   if (nestPath(x, z) && z > -2.52 && ceiling >= nestFloor(z) - 0.055 && ceiling < 14)
     return { y: nestFloor(z), type: 'nest' };
   const ground = terrain(x, z);
@@ -106,6 +112,9 @@ export class Squirrel {
       yaw: 0,
       face: 0,
       pitch: 0.035,
+      autoView: true,
+      turn: null,
+      brace: null,
       keepNut: false,
       scent: 0,
       grounded: true,
@@ -142,11 +151,14 @@ export class Squirrel {
       z: this.z,
       yaw: this.yaw,
       pitch: this.pitch,
+      autoView: this.autoView,
+      turning: !!this.turn,
       lastRare: this.lastRare,
       bag: this.bag,
       stored: this.stored,
       distance: this.distance,
       climbing: this.climb?.id ?? null,
+      perch: this.support?.limb?.crown ? this.support.limb.id : null,
       face: this.face,
       velocity: [this.vx, this.vy, this.vz],
       elapsed: this.elapsed,
@@ -172,12 +184,31 @@ export class Squirrel {
     this.yaw = wrap(s.yaw);
     this.face = Number.isFinite(s.face) ? wrap(s.face) : this.yaw;
     this.pitch = clamp(s.pitch, -1.54, 1.54);
+    // Keep custom sight lines in saves from before the walking view was raised.
+    this.autoView =
+      typeof s.autoView === 'boolean' ? s.autoView : [0.035, 0.2, 0.22, -1.24].includes(s.pitch);
     const v = s.velocity;
     if (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))
       [this.vx, this.vy, this.vz] = v.map((x) => clamp(x, -40, 40));
     this.lastRare = !!s.lastRare;
     this.local = this.forest.local(this.x, this.z);
-    this.support = surface(this.local, this.x, this.z, this.y + 0.3);
+    // Restore the grip first. The top of a passing branch must not
+    // move a climbing player up or down during a save and reload.
+    const trunk = this.local.trees.find((t) => t.id === s.climbing);
+    if (trunk && abs(sqrt(dist2(this, trunk)) - treeRadius(trunk, this.y)) < 1) {
+      this.climb = this.nearest = trunk;
+      this.climbAngle = atan2(this.x - trunk.x, trunk.z - this.z);
+      this.grounded = this.water = false;
+      this.y = min(this.y, trunk.climbLimit);
+      this.base = terrain(this.x, this.z);
+      this.ledge = this.branchInReach();
+      this.support = null;
+      this.vx = this.vy = this.vz = 0;
+      if (this.atTop && this.autoView && s.turning) this.reachTop();
+      return;
+    }
+    const perch = s.perch && this.local.limbs.find((l) => l.crown && l.id === s.perch);
+    this.support = surface(this.local, this.x, this.z, this.y + 0.3, { limb: perch });
     this.base = this.support.y;
     this.grounded = this.y <= this.base + 0.08 && this.vy <= 0;
     if (this.grounded) {
@@ -186,14 +217,31 @@ export class Squirrel {
       this.water = this.lastFloor === 'water';
     }
     this.nearest = this.nearTree();
-    const trunk = this.local.trees.find((t) => t.id === s.climbing);
-    if (trunk && Math.abs(Math.sqrt(dist2(this, trunk)) - treeRadius(trunk, this.y)) < 1) {
-      this.climb = trunk;
-      this.climbAngle = atan2(this.x - trunk.x, trunk.z - this.z);
-      this.grounded = this.water = false;
-      this.ledge = this.support = null;
-      this.vx = this.vy = this.vz = 0;
+  }
+
+  get atTop() {
+    return !!this.climb && this.y >= this.climb.climbLimit;
+  }
+
+  look(dx, dy) {
+    // A look gesture always takes priority, including during the turn at the fork.
+    if (dy || (dx && this.climb)) {
+      this.autoView = false;
+      this.turn = null;
     }
+    this.yaw = wrap(this.yaw + dx);
+    this.pitch = clamp(this.pitch + dy, -1.532, 1.528);
+  }
+
+  walkingView(dt) {
+    if (!this.autoView || !this.grounded || this.speed < 0.15 || this.inDen()) return;
+    let target = WALK_PITCH;
+    if (this.lastFloor === 'ground' && !this.reducedMotion) {
+      // Look a few steps ahead. Ignore small bumps and never point down at the soil.
+      const rise = terrain(this.x + sin(this.yaw) * 1.8, this.z - cos(this.yaw) * 1.8) - this.y;
+      target -= clamp((rise - 0.09) * 0.34, 0, 0.21);
+    }
+    this.pitch = mix(this.pitch, target, 1 - exp(-dt * 5.5));
   }
 
   nearTree() {
@@ -215,22 +263,28 @@ export class Squirrel {
     this.climb = tree;
     this.keepNut = false;
     this.climbAngle = atan2(this.x - tree.x, tree.z - this.z);
-    this.face = this.yaw = wrap(this.climbAngle + Math.PI);
-    this.pitch = -1.24;
+    this.face = wrap(this.climbAngle + Math.PI);
+    const returning = this.support?.limb?.crown && this.support.limb.tree === tree.id;
+    this.yaw = returning ? this.climbAngle : this.face;
+    this.pitch = returning ? WALK_PITCH : -1.24;
+    this.autoView = true;
+    this.brace = this.turn = null;
     this.vx = this.vy = this.vz = 0;
     this.grounded = this.water = false;
     this.jumpBuffer = this.coyote = 0;
     this.support = null;
-    this.y = max(this.y, tree.base + 0.12);
+    this.y = clamp(this.y, tree.base + 0.12, tree.climbLimit);
+    if (this.atTop) this.reachTop();
     this.emit('grab');
   }
   leave() {
-    this.climb = this.ledge = null;
+    this.climb = this.ledge = this.turn = null;
+    this.autoView = true;
     this.noGrab = 0.48;
     this.pushing = 0;
     this.jumpBuffer = this.coyote = 0;
   }
-  ontoBranch(limb) {
+  ontoBranch(limb, input) {
     const t = this.climb;
     const length = hypot(limb.points.at(-1).x - t.x, limb.points.at(-1).z - t.z);
     const target = along(
@@ -242,60 +296,99 @@ export class Squirrel {
     this.z = target.z;
     this.y = target.y;
     this.face = this.yaw = atan2(next.x - target.x, target.z - next.z);
-    this.pitch = 0.2;
+    this.pitch = WALK_PITCH;
+    // Do not turn a held climb input into a sprint onto a narrow limb.
+    this.brace = input.forward || input.side ? { forward: input.forward, side: input.side } : null;
     this.leave();
     this.grounded = true;
     this.vx = this.vy = this.vz = 0;
     this.lastFloor = 'branch';
-    this.support = surface(this.local, this.x, this.z, this.y + 0.3);
+    this.support = surface(this.local, this.x, this.z, this.y + 0.3, { limb });
     this.y = this.base = this.support.y;
     this.emit('land', 0.22);
   }
+  branchInReach() {
+    if (this.atTop) return this.climb.limbs.at(-1);
+    let best = null,
+      score = Infinity;
+    for (const limb of this.climb.limbs) {
+      const fork = limb.points[0];
+      const offset = abs((limb.id === 'home-0' ? 13.02 : fork.y + fork.r) - this.y);
+      const cost = offset + abs(wrap(limb.angle - this.climbAngle)) * 0.14;
+      if (offset < 1.14 && cost < score) {
+        best = limb;
+        score = cost;
+      }
+    }
+    return best;
+  }
+  reachTop() {
+    this.ledge = this.branchInReach();
+    if (!this.autoView) return;
+    // Look out past the trunk on the side of the highest fork. Only the
+    // head turns, so orbiting, looking and jumping stay independent.
+    const side = clamp(wrap(this.ledge.angle - this.climbAngle), -1.04, 1.04);
+    this.turn = {
+      progress: 0,
+      yaw: wrap(this.climbAngle + side - this.yaw),
+      pitch: -0.16 - this.pitch,
+    };
+  }
+  turnAtTop(dt) {
+    const turn = this.turn;
+    if (!turn) return;
+    // Rotate while still looking upwards, then settle the gaze on the canopy.
+    const next = this.reducedMotion ? 1 : min(1, turn.progress + dt / 0.88);
+    const delta = (a, b) => smooth(a, b, next) - smooth(a, b, turn.progress);
+    this.yaw = wrap(this.yaw + turn.yaw * delta(0, 0.92));
+    this.pitch += turn.pitch * delta(0.17, 1);
+    turn.progress = next;
+    if (next === 1) this.turn = null;
+  }
   onBark(dt, input) {
     const t = this.climb;
+    const wasTop = this.atTop;
     const omega = (2.2 * input.side) / (treeRadius(t, this.y) + RADIUS);
     this.climbAngle -= omega * dt;
     this.yaw = wrap(this.yaw - omega * dt);
     this.face = wrap(this.climbAngle + Math.PI);
     const up = input.forward * (input.sprint ? 4.8 : 3.2);
-    this.y += up * dt;
-    this.distance += dt * hypot(up, 2.2 * input.side);
-    this.speed = hypot(up, 2.2 * input.side);
+    const before = this.y;
+    this.y = min(t.climbLimit, before + up * dt);
+    this.speed = hypot((this.y - before) / dt, 2.2 * input.side);
+    this.distance += this.speed * dt;
     this.gait += dt * this.speed * 4.3;
     const angle = this.climbAngle;
     const d = treeRadius(t, this.y) + RADIUS * 1.42;
     this.x = t.x + sin(angle) * d;
     this.z = t.z - cos(angle) * d;
     this.base = terrain(this.x, this.z);
-    const high = t.limbs.at(-1);
-    const top = high.points[0].y + high.points[0].r;
-    let score = 1e6;
-    this.ledge = null;
-    for (const l of t.limbs) {
-      const offset = abs((l.id === 'home-0' ? 13.02 : l.points[0].y + l.points[0].r) - this.y);
-      const cost = offset + abs(wrap(l.angle - angle)) * 0.14;
-      if (offset < 1.14 && cost < score) {
-        this.ledge = l;
-        score = cost;
+    if (this.atTop) {
+      if (!wasTop) this.reachTop();
+      this.turnAtTop(dt);
+    } else {
+      this.turn = null;
+      this.ledge = this.branchInReach();
+      // Once facing outwards, let the lower forks come into view on the way down.
+      if (this.autoView && up < 0 && cos(this.yaw - angle) > 0) {
+        this.pitch = mix(this.pitch, 0.38, 1 - exp(-dt * 3.2));
       }
     }
-    if (this.y >= top + 0.33 && input.forward > 0) {
-      this.ontoBranch(high);
-      return;
-    }
     if (input.action && this.ledge) {
-      this.ontoBranch(this.ledge);
+      this.ontoBranch(this.ledge, input);
       return;
     }
     if (input.jump || (this.y < this.base + 0.06 && input.forward < 0)) {
       this.leave();
-      this.face = this.yaw = wrap(angle);
-      this.pitch = 0.22;
+      this.face = wrap(angle);
+      if (input.jump || cos(this.yaw - angle) < 0) this.yaw = this.face;
+      this.pitch = input.jump ? 0.22 : WALK_PITCH;
       const speed = input.jump ? (input.sprint ? 8.4 : 5.7) : 1.6;
       this.vx = sin(angle) * speed;
       this.vz = -cos(angle) * speed;
       this.vy = input.jump ? 5.8 : -0.5;
       if (input.jump) this.emit('jump');
+      else this.brace = { forward: input.forward, side: input.side };
     }
     this.footsteps();
   }
@@ -340,14 +433,44 @@ export class Squirrel {
     this.vz -= inward * nz;
   }
 
+  balance(dt, ix, iz) {
+    const limb = this.support.limb;
+    const p = branchAt(limb, this.x, this.z, limb.crown ? 0.19 + dt * SPRINT : 0.12);
+    if (!p) return;
+    if (limb.crown && p.distance > p.r * 0.65) {
+      // The final fork is a lookout. Plant the feet before the edge,
+      // retaining tangential motion so walking back never feels sticky.
+      const nx = (this.x - p.x) / p.distance;
+      const nz = (this.z - p.z) / p.distance;
+      this.x = p.x + nx * p.r * 0.65;
+      this.z = p.z + nz * p.r * 0.65;
+      const outward = max(0, nx * this.vx + nz * this.vz);
+      this.vx -= nx * outward;
+      this.vz -= nz * outward;
+    } else {
+      const parallel = abs(ix * p.dx + iz * p.dz) / max(0.001, hypot(p.dx, p.dz));
+      const grip = smoothGrip(parallel) * (1 - exp(-dt * (limb.scan ? 16 : p.r < 0.35 ? 12 : 5)));
+      this.x = mix(this.x, p.x, grip);
+      this.z = mix(this.z, p.z, grip);
+    }
+  }
+
   move(dt, input) {
-    const { forward, side, sprint } = input;
+    const { sprint } = input;
+    let { forward, side } = input;
+    if (this.brace) {
+      const held = forward * this.brace.forward + side * this.brace.side;
+      if (input.jump || input.action || held <= 0.01) this.brace = null;
+      else forward = side = 0;
+    }
     const ix = sin(this.yaw) * forward + cos(this.yaw) * side;
     const iz = -cos(this.yaw) * forward + sin(this.yaw) * side;
     const strength = min(1, hypot(ix, iz));
     const tree = this.nearTree();
     this.nearest = tree;
-    const facing = tree && (tree.x - this.x) * ix + (tree.z - this.z) * iz > 0;
+    const perch = this.support?.limb?.crown && this.support.limb;
+    const facing =
+      tree && (!perch || tree.id === perch.tree) && (tree.x - this.x) * ix + (tree.z - this.z) * iz > 0;
     if (this.noGrab <= 0 && tree) {
       this.pushing = facing && this.speed < 1.3 && this.grounded ? this.pushing + dt : 0;
       if (
@@ -384,15 +507,8 @@ export class Squirrel {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.obstacles();
-    if (this.grounded && this.support?.limb && strength > 0.2) {
-      const p = branchAt(this.support.limb, this.x, this.z, 0.12);
-      if (p) {
-        const parallel = abs(ix * p.dx + iz * p.dz) / max(0.001, hypot(p.dx, p.dz));
-        const grip = smoothGrip(parallel) * (1 - exp(-dt * (p.limb.scan ? 16 : p.r < 0.35 ? 12 : 5)));
-        this.x = mix(this.x, p.x, grip);
-        this.z = mix(this.z, p.z, grip);
-      }
-    }
+    if (this.grounded && this.support?.limb && (strength > 0.2 || this.support.limb.crown))
+      this.balance(dt, ix, iz);
     this.vy -= GRAVITY * dt;
     this.y += this.vy * dt;
     const top = fromY + (this.grounded ? GROUND_STEP : 0.03);
@@ -483,7 +599,10 @@ export class Squirrel {
     this.noGrab -= dt;
     this.local = this.forest.local(this.x, this.z);
     if (this.climb) this.onBark(dt, input);
-    else this.move(dt, input);
+    else {
+      this.move(dt, input);
+      this.walkingView(dt);
+    }
     this.gather();
   }
 }

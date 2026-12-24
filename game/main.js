@@ -72,6 +72,7 @@ let lastSaved = p.elapsed,
   lastSound = -1;
 const step = 1 / 90;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+p.reducedMotion = reduced;
 
 function save() {
   if (!played) return;

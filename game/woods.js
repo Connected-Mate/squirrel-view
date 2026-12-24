@@ -545,8 +545,8 @@ function buildSector(tile, quality, art) {
   floor(tile, quality, art, parent);
   const bark = new Batch(),
     moss = new Batch(),
-    canopy = new Batch(),
-    needles = new Batch();
+    canopy = new Batch({ sprays: true }),
+    needles = new Batch({ sprays: true });
   for (const tree of tile.trees) treeWood(tree, quality, bark, moss, canopy, needles);
   growTrees(tile, quality, art, parent);
   needles.build(parent, art.needle, quality < 2);

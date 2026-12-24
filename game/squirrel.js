@@ -241,7 +241,8 @@ export class SquirrelModel {
     this.shared.examine.value = this.closeUp;
     this.shared.holding.value = hold;
     const lower = hold * (1 - this.closeUp) * 17 - this.closeUp * (5.06 + 0.81 * sin(2.6 * time));
-    this.climb = mix(this.climb, Number(!!p.climb), 1 - exp(-dt * 15));
+    const grip = p.climb && !p.atTop ? smooth(0, 0.76, cos(p.yaw - p.face)) : 0;
+    this.climb = mix(this.climb, grip, 1 - exp(-dt * 12));
     this.reach = mix(this.reach, Number(!p.climb && !p.grounded), 1 - exp(-dt * 12));
     this.motion = mix(this.motion, clamp(p.speed / 4.5, 0, 1), 1 - exp(-dt * 9));
     const narrow = smooth(0.98, 0.48, cam.aspect);

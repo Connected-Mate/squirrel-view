@@ -28,8 +28,8 @@ const strings = {
   fullscreen: ['Plein écran', 'Full screen'],
   understood: ['Compris', 'Got it'],
   hint: [
-    'Avance contre un tronc pour grimper. En hauteur, rejoins une branche ou saute dans la direction opposée au tronc. Les chutes sont sans danger.',
-    'Keep moving into a trunk to climb. On the way up, step onto a branch or jump away from the trunk. Falls are safe.',
+    'Avance contre un tronc pour grimper. Au sommet, tu restes accroché pour admirer la vue. Recule pour descendre, rejoins une branche ou saute pour quitter le tronc.',
+    'Move into a trunk to climb. At the top, you can hang on and enjoy the view. Move back to climb down, step onto a branch or jump away.',
   ],
   story: [
     'Explore la forêt aussi loin que tu veux. Tu peux rapporter des provisions au Grand Chêne et chercher les six glands dorés cachés près des lieux indiqués sur ta carte.',
@@ -59,6 +59,11 @@ const strings = {
   jump: ['Sauter', 'Jump'],
   climb: ['Grimper', 'Climb'],
   branch: ['Rejoindre une branche', 'Step onto a branch'],
+  summit: ['Au sommet', 'At the treetop'],
+  stepOut: ['Sur la branche', 'Step out'],
+  down: ['Descendre', 'Climb down'],
+  release: ['Relâche puis avance', 'Release, then move'],
+  edge: ['Sauter de la branche', 'Leap from the branch'],
   climbOrBranch: ['Grimper ou rejoindre une branche', 'Climb or step onto a branch'],
   turn: ['Tourner autour du tronc', 'Circle the trunk'],
   upDown: ['Monter ou descendre', 'Climb up or down'],

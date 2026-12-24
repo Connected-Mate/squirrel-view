@@ -226,6 +226,10 @@ function makeTree(x, z, r, h, id, style, variant) {
     );
   }
   tree.limbs.sort((a, b) => a.points[0].y - b.points[0].y);
+  const highest = tree.limbs.at(-1);
+  highest.crown = true;
+  const fork = highest.points[0];
+  tree.climbLimit = fork.y + fork.r + 0.33;
   return tree;
 }
 

@@ -147,10 +147,14 @@ export class ForestRenderer {
       camera.updateProjectionMatrix();
     }
     const step = p.grounded ? clamp(p.speed / 6, 0, 1) * 0.015 * sin(p.gait * 2) * Number(!this.reduced) : 0;
-    const d = p.climb ? -0.11 : 0;
+    // Head clearance follows the grip on the trunk, even when looking away.
+    const radial = p.climb ? p.climbAngle : 0;
+    const d = p.climb ? (p.climb.style === 'home' ? 0.34 : 0.14) : 0;
     const outside = p.inDen() ? smooth(2.16, 2.77, -p.z) : 1;
     const denLean = p.inDen() ? smooth(1.82, 0.85, -p.z) * smooth(0.56, 0.08, Math.abs(p.x)) : 0;
-    const height = 0.463 + 0.057 * denLean - outside * (0.056 + 0.034 * clamp(p.speed / 7, 0, 1));
+    const stride = clamp(p.speed / 7, 0, 1);
+    const low = p.grounded && p.lastFloor === 'ground' ? 0 : outside * (0.056 + 0.034 * stride);
+    const height = 0.463 + 0.057 * denLean - low;
     const y = p.y + height + step - p.impact * 0.07;
     if (!this.eyeY || Math.abs(this.eyeY - y) > 0.4 || menu || !p.grounded) this.eyeY = y;
     else this.eyeY = mix(this.eyeY, y, 1 - exp(-dt * 28));
@@ -161,9 +165,9 @@ export class ForestRenderer {
     const yaw = menu ? (portrait ? -0.415 : -0.902) + 0.014 * sin(time * 0.45) : p.yaw;
     const pitch = menu ? (portrait ? -0.037 : -0.218) + 0.016 * cos(time * 0.54) : p.pitch;
     camera.position.set(
-      p.x + sin(p.yaw) * d - denLean * (portrait ? 0.046 : 0.174),
+      p.x + sin(radial) * d - denLean * (portrait ? 0.046 : 0.174),
       this.eyeY + (menu ? 0.014 * sin(time * 1.52) : 0),
-      p.z - cos(p.yaw) * d,
+      p.z - cos(radial) * d,
     );
     camera.rotation.set(-pitch, -yaw, p.grounded ? 0.004 * clamp(p.speed / 7, 0, 1) * sin(p.gait) : 0, 'YXZ');
     camera.updateMatrixWorld();

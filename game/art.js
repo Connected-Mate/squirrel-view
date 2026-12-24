@@ -16,7 +16,8 @@ export function createMesh(parent, geometry, material, shadows = true, own = fal
 
 // Construct a single indexed mesh per material in each terrain tile.
 export class Batch {
-  constructor() {
+  constructor({ sprays = false } = {}) {
+    if (sprays) this.anchor = [];
     this.position = [];
     this.normal = [];
     this.uv = [];
@@ -43,6 +44,7 @@ export class Batch {
     ]) {
       g.setAttribute(key, new T.Float32BufferAttribute(this[key], n));
     }
+    if (this.anchor) g.setAttribute('sprayAnchor', new T.Float32BufferAttribute(this.anchor, 4));
     g.setIndex(this.index);
     g.computeBoundingSphere();
     return g;
@@ -126,6 +128,10 @@ export class Batch {
     this.vertex(x + ux - vx, y - vy, z + uz - vz, 0.3 * b, 0.94, 0.3 * a, 1, 0, tint, light * 0.88);
     this.vertex(x + ux + vx, y + vy, z + uz + vz, 0.39 * b, 0.92, 0.39 * a, 1, 1, tint, light * 1.14);
     this.vertex(x - ux + vx, y + vy, z - uz + vz, -0.39 * b, 0.92, -0.39 * a, 0, 1, tint, light);
+    if (this.anchor) {
+      const radius = Math.hypot(w, h) * 0.5;
+      for (let i = 0; i < 4; i++) this.anchor.push(x, y, z, radius);
+    }
     this.quad(k, k + 1, k + 2, k + 3);
   }
 }
@@ -316,8 +322,8 @@ export function softTexture(power = 2.1) {
   return texture;
 }
 
-function wind(mat, clock, amount) {
-  mat.customProgramCacheKey = () => 'wind-' + amount;
+function wind(mat, clock, amount, sprays = false) {
+  mat.customProgramCacheKey = () => 'wind-' + amount + '-' + sprays;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uForestTime = clock;
     shader.uniforms.uBreeze = { value: amount };
@@ -333,6 +339,19 @@ function wind(mat, clock, amount) {
           float gust=sin(sway.x*.83+sway.y*.46+uForestTime*1.21)+.38*sin(sway.y*1.23-uForestTime*1.84);
           transformed.xz+=vec2(1.,.51)*gust*uBreeze*uv.y;`,
       );
+    // Pull whole sprays in towards their twigs as the player brushes past.
+    // Clipping individual pixels leaves floating tips in front of the eyes.
+    if (sprays) {
+      shader.vertexShader =
+        'attribute vec4 sprayAnchor;\n' +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `float room=distance(cameraPosition,sprayAnchor.xyz)-.61;
+         float spread=clamp(room/(sprayAnchor.w+.16),0.,1.);
+         transformed=mix(sprayAnchor.xyz,transformed,spread);
+         #include <project_vertex>`,
+        );
+    }
   };
   return mat;
 }
@@ -546,7 +565,7 @@ export async function makeArt(renderer, clock) {
     normalScale: new T.Vector2(0.55, 0.55),
     roughness: 1,
   });
-  const foliage = wind(lambert({ ...both, map: texture.canopy, alphaTest: 0.386 }), clock, 0.05);
+  const foliage = wind(lambert({ ...both, map: texture.canopy, alphaTest: 0.386 }), clock, 0.05, true);
   // A thin leaf transmits light to the lower face.
   const tweak = foliage.onBeforeCompile;
   foliage.onBeforeCompile = (shader) => {
@@ -558,12 +577,7 @@ export async function makeArt(renderer, clock) {
       )
       .replace(
         '#include <opaque_fragment>',
-        [
-          'float depth=length(vViewPosition);',
-          'if(depth<.74)discard;',
-          'outgoingLight+=diffuseColor.rgb*vec3(.059,.076,.036);',
-          '#include <opaque_fragment>',
-        ].join('\n'),
+        ['outgoingLight+=diffuseColor.rgb*vec3(.059,.076,.036);', '#include <opaque_fragment>'].join('\n'),
       );
   };
   const leafSkin = backlight(
@@ -584,7 +598,7 @@ export async function makeArt(renderer, clock) {
     0.74,
   );
   const twigBark = lambert({ map: texture.bark, color: 0xbb9276, side: T.DoubleSide });
-  const needle = wind(lambert({ ...both, map: texture.needles, alphaTest: 0.32 }), clock, 0.076);
+  const needle = wind(lambert({ ...both, map: texture.needles, alphaTest: 0.32 }), clock, 0.076, true);
   const stoneSkin = granite(texture),
     masonry = blockGeometry();
   const tufts = wind(lambert({ ...both, map: texture.tufts, alphaTest: 0.39 }), clock, 0.024);

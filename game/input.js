@@ -1,4 +1,4 @@
-import { clamp, wrap } from './world.js';
+import { clamp } from './world.js';
 
 const byId = (id) => document.getElementById(id);
 const movement = new Set([
@@ -145,8 +145,7 @@ export class Controls {
     this.padRun = false;
   }
   look(dx, dy) {
-    this.p.yaw = wrap(this.p.yaw + dx);
-    this.p.pitch = clamp(this.p.pitch + dy, -1.532, 1.528);
+    if (dx || dy) this.p.look(dx, dy);
   }
   capture() {
     if (!this.active || this.locked || this.touch || !this.world.requestPointerLock) return;
