@@ -1,4 +1,4 @@
-import { Forest, clamp } from './world.js';
+import { Forest, clamp, along } from './world.js';
 import { Squirrel } from './player.js';
 import { ForestRenderer } from './renderer.js';
 import { ForestAudio } from './audio.js';
@@ -39,6 +39,13 @@ let quality = [1, 2].includes(options.quality) ? options.quality : 0;
 const audio = new ForestAudio(options.sound !== false);
 const forest = new Forest(),
   demo = new Squirrel(forest);
+// The title looks along the actual sunlit branch. This separate viewpoint
+// never advances the player's simulation or touches a saved position.
+const perch = along(
+  forest.home.limbs.find((arm) => arm.id === 'home-0'),
+  0.059,
+);
+Object.assign(demo, { x: perch.x, y: perch.y, z: perch.z, base: perch.y });
 const saved = read(SAVE);
 const p = new Squirrel(
   forest,
@@ -171,7 +178,7 @@ async function fullscreen() {
     else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen();
   } catch {}
 }
-function command(key, value) {
+function command(key) {
   if (!ready || failed) return false;
   if (key === 'minimal') {
     minimal = !minimal;

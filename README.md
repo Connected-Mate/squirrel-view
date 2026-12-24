@@ -4,7 +4,9 @@
 
 Tu te réveilles dans le creux d’un chêne, les pattes posées sur un nid de brindilles. Sors sur la branche moussue. Tu peux bondir vers l’arbre d’en face, descendre le long du tronc ou plonger dans la rivière. La forêt se construit au fil de tes déplacements. La caméra reste à hauteur des yeux de l’écureuil.
 
-[![Vue depuis la branche du Grand Chêne dans le jeu](docs/media/share.jpg)](https://connected-mate.github.io/squirrel-view/)
+[![Le soleil traverse les feuilles au-dessus de la branche du Grand Chêne. Capture du jeu.](docs/media/share.jpg)](https://connected-mate.github.io/squirrel-view/)
+
+Pour voir les rayons, avance jusqu’au premier gland et regarde légèrement à gauche. Mets le jeu en plein écran avec **F** et masque les indications avec **I**. Sur téléphone, le mode paysage laisse plus de place à la forêt.
 
 ## Explorer
 
@@ -29,7 +31,7 @@ Tu te réveilles dans le creux d’un chêne, les pattes posées sur un nid de b
 
 Sur écran tactile, utilise le joystick gauche pour avancer et fais glisser le doigt à droite pour regarder autour de toi. Pousse le joystick à fond pour courir. Touche le compteur de glands pour en examiner un.
 
-Le jeu nécessite WebGL 2 avec accélération graphique. Les menus sont disponibles en français et en anglais. Dans le menu de pause, **Graphismes** permet de choisir **Auto**, **Éco** ou **Élevés**. Le mode automatique ajuste la résolution lors des ralentissements prolongés. Les réglages élevés privilégient la finesse des détails, le mode économique allège les effets.
+Le jeu nécessite WebGL 2 avec accélération graphique. Les menus sont disponibles en français et en anglais. Dans le menu de pause, **Graphismes** permet de choisir **Auto**, **Éco** ou **Élevés**. Le mode automatique ajuste la résolution lors des ralentissements prolongés. Le mode **Élevés** augmente la résolution. Le mode **Éco** conserve les rayons et l’adaptation à la lumière en réduisant les calculs optiques.
 
 ## Exécuter le jeu en local
 
@@ -60,17 +62,21 @@ Les tests du navigateur lancent leur propre serveur. La variable `SITE` permet d
 npx playwright install chromium webkit
 npm run test:browser
 BROWSER=chrome npm run test:journey
+LDR=1 BROWSER=chrome npm run test:browser
 MOBILE=1 BROWSER=webkit npm run test:browser
 AUDIT=1 BROWSER=chrome SITE=https://connected-mate.github.io/squirrel-view/ npm run test:browser
 ```
 
-Le test `test:journey` pilote une manette virtuelle pour parcourir la forêt, ramasser les six glands dorés, rentrer au chêne et vérifier la sauvegarde après rechargement. Les commandes avec `BROWSER=chrome` utilisent une installation locale de Google Chrome. La dernière vérifie aussi l’accessibilité de l’écran d’accueil. Pour publier, versionne les changements de `docs/` avec les sources. GitHub Pages sert le dossier `/docs` de la branche `main`.
+Le test `test:browser` mesure la lumière dans le nid à partir d’une capture du navigateur. Avec `LDR=1`, il reproduit le cas d’un appareil sans rendu HDR. Le test `test:journey` pilote une manette virtuelle pour parcourir la forêt, ramasser les six glands dorés, rentrer au chêne et vérifier la sauvegarde après rechargement. Les commandes avec `BROWSER=chrome` utilisent une installation locale de Google Chrome. La dernière vérifie aussi l’accessibilité de l’écran d’accueil. Pour publier, versionne les changements de `docs/` avec les sources. GitHub Pages sert le dossier `/docs` de la branche `main`.
 
 ## Fabrication de la forêt
 
 - [world.js](game/world.js) génère le relief, les troncs, les branches, les cours d’eau et les objets à ramasser. Les secteurs sont reproductibles quand on revient sur ses pas.
 - [player.js](game/player.js) simule les déplacements à 90 pas par seconde. La physique utilise des mesures de la branche d’origine pour caler les appuis de l’écureuil.
-- [renderer.js](game/renderer.js), [squirrel.js](game/squirrel.js) et [optics.js](game/optics.js) assurent le rendu 3D, l’animation des pattes et les effets optiques. L’éclairage et la profondeur de champ en temps réel diffèrent des images précalculées dans Blender Cycles.
+- [renderer.js](game/renderer.js) et [squirrel.js](game/squirrel.js) dessinent le monde et animent les deux pattes selon les mouvements du joueur. [trees.js](game/trees.js) répartit les chênes et les jeunes arbres du projet d’origine autour des branches accessibles.
+- [shadows.js](game/shadows.js) reprend la direction du soleil du film. Deux cartes d’ombres couvrent les détails proches et les arbres lointains. [daylight.js](game/daylight.js) mesure la lumière le long de chaque rayon dans le brouillard. Une branche située hors du champ de vision peut ainsi projeter son ombre dans un faisceau.
+- [skylight.py](tools/skylight.py) calcule dans Blender Cycles la lumière diffuse du ciel sur le bois et le fond du nid. [woodlight.py](tools/woodlight.py) estime le premier rebond du soleil sur le chêne. Ces données restent attachées aux surfaces. Les ombres directes, les poussières et les reflets réagissent au jeu.
+- [optics.js](game/optics.js) adapte l’exposition et la mise au point, puis applique la table de couleurs AgX Medium High Contrast issue de [lut.py](src/lut.py). Le calcul en temps réel des reflets, du flou et de la lumière diffuse dans l’air reste une approximation du rendu du court métrage.
 
 Les données 3D sont déjà incluses. Pour les régénérer, travaille dans une copie propre avec Python 3.13 et Blender 5.2. Le script écrit ses fichiers intermédiaires dans `build/`, puis remplace les textures et modèles du jeu ainsi que `game/oak.js`. La variable `BLENDER` permet de préciser le chemin de l’exécutable.
 

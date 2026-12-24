@@ -31,14 +31,14 @@ function skin(data) {
 function hairs(data, small) {
   const rng = random(1551);
   const g = new T.BufferGeometry();
-  const count = small ? 15800 : data.hair.length / 3;
+  const count = small ? 18400 : data.hair.length / 3;
   const colors = [],
     index = [],
     widths = [];
-  const factors = [0.28, 0.34, 1.16, 1.32, 1.94];
+  const factors = [0.34, 0.39, 1.26, 1.39, 2.26];
   for (let i = 0; i < count; i++) {
     const start = i * 5,
-      width = (small ? 0.096 : 0.062) * (0.56 + rng() * 0.91);
+      width = (small ? 0.086 : 0.049) * (0.56 + rng() * 0.91);
     widths.push(width);
     for (let k = 0; k < 5; k++)
       for (let j = 0; j < 3; j++) colors.push((data.hair[i * 3 + j] / 255) ** 2 * factors[k]);
@@ -93,7 +93,7 @@ function material(uniforms, type) {
     side: T.DoubleSide,
     vertexShader: [
       'uniform vec2 lens; uniform vec3 lightDir,offset;uniform vec4 blend;',
-      'uniform float sideSign, roll, strength, gilded, examine;',
+      'uniform float sideSign, roll, strength, gilded, examine, holding; uniform mat4 worldToSun; varying vec3 vSunCoord;',
       'varying vec3 vTint,vNormal,vEye;',
       nut
         ? 'attribute vec3 color; varying vec3 fruitPoint;'
@@ -115,50 +115,63 @@ function material(uniforms, type) {
             'pt+=offset;vNormal=normalize(n);vTint=tint;',
           ].join('\n'),
       'vEye=-pt;',
-      'pt.xy*=1.+.167*examine;',
+      'vSunCoord=(worldToSun*vec4(cameraPosition+transpose(mat3(viewMatrix))*pt*.0046,1.)).xyz;',
+      'pt.xy*=1.+.128*examine;',
       'float q=-pt.z;',
-      'pt.y-=q*max(0.,lens.y-.65)*.59;',
+      'pt.y-=q*max(0.,lens.y-.65)*(.59-.55*holding);',
       'gl_Position=vec4(pt.xy/lens,q*(-.72+q*.0084),q);',
       '}',
     ].join('\n'),
     fragmentShader: [
       nut ? 'varying vec3 fruitPoint;' : '',
-      'varying vec3 vTint,vNormal,vEye; uniform float strength;uniform vec3 lightDir;',
+      'varying vec3 vTint,vNormal,vEye,vSunCoord; uniform float strength;uniform vec3 lightDir;',
+      'uniform highp sampler2DShadow canopy; uniform vec2 spread;',
       'void main(){',
+      // The limbs and the nut are drawn near the camera. Sample the same
+      // woodland shadow atlas at the physical position of each forepaw.
+      'vec3 coord=vSunCoord-vec3(0.,0.,.00005);',
+      'float shade=texture(canopy,coord)*.24;',
+      'vec2 tap=vec2(1.,0.);',
+      'for(int i=0;i<8;i++){',
+      '  vec2 shift=spread*tap*sqrt((float(i)+1.)*.125);',
+      '  shade+=texture(canopy,coord+vec3(shift,0.))*.095;',
+      '  tap=mat2(-.73737,-.67549,.67549,-.73737)*tap;',
+      '}',
+      'float sun=.084+.916*shade;',
       'vec3 eye=normalize(vEye); vec3 n=normalize(vNormal);',
       'float facing=clamp(dot(n,eye),0.,1.);float rim=pow(1.-facing,3.);',
       'float light=dot(n,lightDir);',
       'vec3 halfDir=normalize(lightDir+eye);',
       'float spec=pow(max(0.,dot(n,halfDir)),28.);',
-      'vec3 warm=vec3(1.,.844,.63);',
-      'vec3 skylight=vec3(.53,.58,.67)*(.62+.31*n.y);',
+      'vec3 warm=vec3(1.,.839,.645);',
+      'vec3 skylight=vec3(.337,.404,.506)*(.71+.31*n.y);',
       fur
         ? [
             'float back=pow(max(.0,-dot(eye,lightDir)),1.6);',
             'float fringe=pow(1.-clamp(abs(dot(n,eye)),0.,1.),2.8);',
             'float sunward=clamp(dot(n,normalize(vec3(lightDir.xy,.025))),0.,1.);',
-            'vec3 color=vTint*vec3(1.,1.06,1.08)*(skylight*.82+warm*(.14+3.3*max(0.,light)+back*fringe*2.7));',
-            'color+=warm*(spec*.32+back*fringe*(.023+.52*pow(sunward,3.)));',
+            'vec3 color=vTint*vec3(1.13,1.09,1.)*(skylight*.86+warm*(.12+sun*(5.17*max(0.,light)+back*fringe*3.65)));',
+            'color+=warm*(sun*(spec*.43+back*fringe*(.026+.91*pow(sunward,2.4)))+.008*fringe);',
           ].join('\n')
         : nut
           ? [
               'float cap=1.-smoothstep(1.6,2.,fruitPoint.y);',
               'vec3 reflection=reflect(-eye,n);',
-              'float wet=1.-.91*cap;',
+              'float wet=1.-.96*cap;',
               'float fleck=fract(sin(dot(floor(fruitPoint.xy*12.),vec2(65.81,91.37)))*451.39);',
               'float point=clamp(dot(reflection,lightDir),0.,1.);',
-              'float glint=pow(point,111.);',
+              'float glint=2.7*pow(point,138.)+.33*pow(point,20.);',
               'float sky=smoothstep(.04,.67,reflection.y);',
-              'float diffuse=.19+.37*max(n.y,0.)+2.18*max(light,0.);',
-              'vec3 color=vTint*(skylight*.72+warm*diffuse)*(.935+.125*fleck);',
-              'color*=mix(vec3(.75,.91,1.04),vec3(.85,.89,.93),cap);',
-              'color+=warm*(1.9*glint+.72*spec+.11*rim)*(.055+wet);',
-              'color+=vec3(.21,.32,.5)*sky*(.088+wet*.2)*(.62+.52*fleck);',
-              'color+=warm*.024*max(.0,n.y);',
+              'float diffuse=.114+.337*max(n.y,0.)+sun*2.16*max(light,0.);',
+              'vec3 color=vTint*(skylight*.73+warm*diffuse)*(.952+.091*fleck);',
+              'color*=mix(vec3(.86,.78,.62),vec3(.89,.94,.97),cap);',
+              'color+=warm*sun*(3.25*glint+.963*spec+.14*rim)*(.077+wet);',
+              'color+=vec3(.177,.225,.31)*sky*(.037+wet*.136)*(.75+.27*fleck);',
+              'color+=warm*.009*max(.0,n.y);',
             ].join('\n')
-          : ['vec3 color=vTint*(skylight+warm*(.46+1.6*max(0.,light)))+warm*(spec*.042+.015*rim);'].join(
-              '\n',
-            ),
+          : [
+              'vec3 color=vTint*(skylight+warm*(.22+sun*2.3*max(0.,light)))+warm*sun*(spec*.29+.046*rim);',
+            ].join('\n'),
       'gl_FragColor=vec4(color*strength,1.);',
       '#include <tonemapping_fragment>',
       '#include <colorspace_fragment>',
@@ -168,7 +181,7 @@ function material(uniforms, type) {
 }
 
 export class SquirrelModel {
-  constructor(scene, art, data, small) {
+  constructor(scene, art, data, small, light) {
     const skinMesh = skin(data),
       coat = hairs(data, small);
     this.shared = {
@@ -177,6 +190,10 @@ export class SquirrelModel {
       strength: { value: 1 },
       gilded: { value: 0 },
       examine: { value: 0 },
+      holding: { value: 0 },
+      canopy: { value: null },
+      worldToSun: { value: light.shadow.getMatrix(0) },
+      spread: { value: new T.Vector2(0.023, 0.046).divideScalar(light.shadow.span[0]) },
     };
     this.hands = [];
     const create = (g, mat) => {
@@ -184,6 +201,9 @@ export class SquirrelModel {
       mesh.frustumCulled = false;
       mesh.layers.set(1);
       mesh.renderOrder = 4;
+      mesh.onBeforeRender = () => {
+        this.shared.canopy.value = light.shadow.map.depthTexture;
+      };
       scene.add(mesh);
       return mesh;
     };
@@ -219,13 +239,15 @@ export class SquirrelModel {
     const hold = this.grasp;
     this.closeUp = mix(this.closeUp || 0, examine ? hold : 0, 1 - exp(-dt * 12));
     this.shared.examine.value = this.closeUp;
-    const lower = hold * (1 - this.closeUp) * 17 - this.closeUp * (2.31 + 0.51 * sin(2.6 * time));
+    this.shared.holding.value = hold;
+    const lower = hold * (1 - this.closeUp) * 17 - this.closeUp * (5.06 + 0.81 * sin(2.6 * time));
     this.climb = mix(this.climb, Number(!!p.climb), 1 - exp(-dt * 15));
     this.reach = mix(this.reach, Number(!p.climb && !p.grounded), 1 - exp(-dt * 12));
     this.motion = mix(this.motion, clamp(p.speed / 4.5, 0, 1), 1 - exp(-dt * 9));
+    const narrow = smooth(0.98, 0.48, cam.aspect);
     const gait = p.gait,
       active = this.motion;
-    const roll = hold * (0.086 * sin(4.4 * age) + 0.22 * sin(age * 2.14));
+    const roll = hold * (0.086 * sin(4.4 * age) + 0.185 * sin(age * 2.14 + 0.89));
     for (const { sign: s, u } of this.hands) {
       const step = sin(gait + s * 1.57);
       const climb = this.climb * (1 - hold);
@@ -248,13 +270,16 @@ export class SquirrelModel {
         climb * (13 - 19 * step * active) +
         reach * (2.3 * sin(time * 5 + s) - 1.4);
       const z = 6 * active * rest * step + climb * (4 - 8 * forward);
-      u.offset.value.set(x, y - lower, z);
+      // Bring the wrists just inside the mobile controls without changing the grip.
+      u.offset.value.set(x + s * narrow * (7.7 * rest + 4.57 * reach), y - lower + narrow * 2.7 * rest, z);
       u.roll.value = roll + (1 - hold) * s * (0.026 + 0.04 * step * active);
     }
-    this.held.visible = hold > 0.26;
-    const d = smooth(0.24, 0.81, hold);
-    this.held.scale.setScalar(1000 * d);
-    this.held.position.set(6 * sin(roll), -9.45 - 33 * (1 - hold) - lower, -62 - 8 * (1 - hold));
+    // Lift a full-size acorn from below the field of view as the
+    // fingers meet. From a tall viewport more of the forearms are visible.
+    this.held.visible = hold > 0.16;
+    this.held.scale.setScalar(1000);
+    const lift = (1 - hold) ** 1.16 * (87 + 66 * narrow);
+    this.held.position.set(6 * sin(roll), -9.45 - lift - lower, -62 - 8 * (1 - hold));
     this.held.rotation.set(0.19 + 0.23 * sin(time * 1.1), 0.89 * sin(age * 1.6), roll + 0.045, 'ZXY');
   }
 }

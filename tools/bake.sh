@@ -18,3 +18,8 @@ mv "$OUT/geo/nest_17.npz" "$OUT/geo/nest.npz"
 "$PY" tools/game_assets.py
 "$PY" tools/pov_assets.py
 "$PY" tools/grove_assets.py
+"$PY" tools/trees.py
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P tools/daylight.py
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P tools/woodlight.py
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P tools/skylight.py
+"$PY" tools/pack_light.py

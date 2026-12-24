@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { unpackMesh } from './models.js';
 import { createMesh, vec, color } from './art.js';
-import { TAU, random, WATER, terrain, clamp, mix, smooth, places } from './world.js';
+import { TAU, random, WATER, terrain, mix, smooth, places } from './world.js';
 
 const { sin, cos, hypot, max, exp, PI } = Math;
 
@@ -30,14 +30,14 @@ class Goshawk {
       wrist = vec(-0.262, 0.016, -0.092);
     const arm = plumage(data, 'wing').translate(-shoulder.x, -shoulder.y, -shoulder.z);
     const tip = plumage(data, 'feathers').translate(-wrist.x, -wrist.y, -wrist.z);
-    createMesh(this.root, plumage(data, 'hawk'), art.sprouts, false);
+    createMesh(this.root, plumage(data, 'hawk'), art.solid, false);
     for (const s of [-1, 1]) {
       const flank = new T.Group();
       this.root.add(flank);
       flank.scale.x = s;
-      const elbow = createMesh(flank, arm, art.sprouts, false);
+      const elbow = createMesh(flank, arm, art.solid, false);
       elbow.position.copy(shoulder);
-      const hand = createMesh(elbow, tip, art.sprouts, false);
+      const hand = createMesh(elbow, tip, art.solid, false);
       hand.position.subVectors(wrist, shoulder);
       this.wings.push({ elbow, hand });
     }

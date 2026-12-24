@@ -141,6 +141,10 @@ export class Interface {
     text('mission', t(mission));
     const state = p.climb ? 'climb' : p.water ? 'swim' : p.grounded ? p.lastFloor : 'air';
     $('inspect').setAttribute('aria-pressed', String(p.keepNut));
+    $('hud').classList.toggle(
+      'examining',
+      p.keepNut || (p.bag > 0 && p.grounded && p.elapsed - p.grabbedAt < 0.68),
+    );
     $('sniff').setAttribute('aria-pressed', String(p.scent > 0));
     const trail = p.scent ? p.trail() : null;
     const scent = $('scent');

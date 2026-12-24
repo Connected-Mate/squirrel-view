@@ -30,15 +30,21 @@ def flora():
     litter=np.load(GEO/'litter.npz')
     for j,key in enumerate([1,3,6,9,13,16,19,24]):
         model('fallen'+str(j),litter,f'L{key:02}',*sheets(72,12,4,3,1))
+    # Curled leaf fragments on bare soil, in between the larger shapes.
+    for j,key in enumerate([5,8,11,15,21,26]):
+        model('chips'+str(j),litter,f'L{key:02}',*sheets(72,12,12,6,1))
+    fern=np.load(GEO/'fern.npz')
+    for j,key in enumerate([1,3]):
+        model('fern'+str(j),fern,'F'+str(key))
     clover=np.load(GEO/'sorrel.npz')
     for j in range(3):
         model('sorrel'+str(j),clover,'S'+str(j))
     # Small sprays retain individual curved and veined leaves.
     sprigs=np.load(GEO/'sprays.npz')
-    for j in range(3):
+    for j in range(6):
         model('sprig'+str(j),sprigs,'w'+str(j))
         count=len(sprigs['l'+str(j)+'_v'])//461
-        model('blades'+str(j),sprigs,'l'+str(j),*sheets(48,8,6,4,count))
+        model('blades'+str(j),sprigs,'l'+str(j),*sheets(48,8,4,2,count))
     twigs=np.load(GEO/'twigs.npz')
     model('twig',twigs,'W0')
     moss=np.load(GEO/'moss.npz')
@@ -52,6 +58,10 @@ def flora():
         tone=barring*(.62+np.concatenate(p.C)*.65)*(1.-np.concatenate(p.K)*.86)
         mesh(bundle,name,vertices,np.concatenate(p.F),uv,tone)
     bundle.write('flora')
+    # Match the generated RGB leaves. Keep the vein field linear.
+    vein = Image.open(BUILD / 'tex' / 'leaf_vein.png')
+    vein.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+    vein.save(TEX / 'veins.webp', quality=91, method=5)
 
 
 def shade_spray():

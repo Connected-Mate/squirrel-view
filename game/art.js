@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { TAU, random, clamp, mix } from './world.js';
+import { clamp } from './world.js';
 
 export const color = (value) => new T.Color(value);
 export const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -325,10 +325,66 @@ function wind(mat, clock, amount) {
       'uniform float uForestTime, uBreeze;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nfloat gust = sin(position.x*.83+position.z*.46+uForestTime*1.21) + .38*sin(position.z*1.23-uForestTime*1.84); transformed.xz += vec2(1.,.51)*gust*uBreeze*uv.y;',
+        `#include <begin_vertex>
+          vec2 sway=position.xz;
+          #ifdef USE_INSTANCING
+            sway+=instanceMatrix[3].xz;
+          #endif
+          float gust=sin(sway.x*.83+sway.y*.46+uForestTime*1.21)+.38*sin(sway.y*1.23-uForestTime*1.84);
+          transformed.xz+=vec2(1.,.51)*gust*uBreeze*uv.y;`,
       );
   };
   return mat;
+}
+
+// Thin leaves scatter direct light through the lower face. Use the
+// shadowed light from Three's lighting pass, including the neighbours
+// above each blade. A narrow, waxy reflection breaks up the silhouette.
+function backlight(material, transmission, gloss, ageing = false) {
+  const prior = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => 'thin-' + transmission + '-' + gloss + '-' + ageing + '-' + key;
+  material.onBeforeCompile = function (shader, renderer) {
+    prior.call(this, shader, renderer);
+    if (ageing) {
+      // The top half of the source atlas contains the dry oak leaves.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `
+          #include <roughnessmap_fragment>
+          float dry=step(.5,vMapUv.y);
+          float vein=texture2D(bumpMap,vBumpMapUv).r;
+          roughnessFactor=mix(.397,.648,dry);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.923,.837,.794),dry);
+          diffuseColor.rgb*=.972+vein*.106;
+        `,
+      );
+    }
+    const code = `
+      #if NUM_SUN_LIGHTS > 0
+        vec3 sunDirection=directLight.direction;
+        vec3 sunRadiance=directLight.color;
+        vec3 toEye=normalize(vViewPosition);
+        vec3 surface=faceforward(normal,-toEye,normal);
+        float nDl=dot(surface,sunDirection);
+        float toward=clamp(dot(sunDirection,-toEye),0.,1.);
+        float transmitted=max(0.,(.14-nDl)*.865)*(.42+.64*toward*toward);
+        vec3 chlorophyll=diffuseColor.rgb*vec3(1.19,1.06,.53);
+        ${ageing ? 'transmitted*=(1.-dry*.46)*(1.08-.49*vein);' : ''}
+        outgoingLight+=TRANSMISSION*sunRadiance*chlorophyll*transmitted;
+        vec3 h=normalize(toEye+sunDirection);
+        float glint=pow(max(0.,dot(surface,h)),57.);
+        float edge=pow(1.-clamp(dot(surface,toEye),0.,1.),4.);
+        ${ageing ? 'glint*=1.-.61*dry;' : ''}
+        outgoingLight+=GLOSS*sunRadiance*glint*(.033+.17*edge);
+      #endif
+      #include <opaque_fragment>
+    `
+      .replace('TRANSMISSION', transmission.toFixed(3))
+      .replace('GLOSS', gloss.toFixed(3));
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', code);
+  };
+  return material;
 }
 
 // Project the original oak leaf silhouettes along the light direction.
@@ -373,18 +429,23 @@ function canopyLight(material, silhouette, clock, flexible) {
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         [
-          '#if NUM_DIR_LIGHTS > 0',
+          '#if NUM_SUN_LIGHTS > 0',
           'vec2 proj = vForestPosition.xz + vForestPosition.y * vec2(1.126, 1.608);',
           'float gust = .041 * sin(uSunTime * .68 + proj.x * .85) + .022 * sin(uSunTime * 1.52 + proj.y * 1.37);',
           'vec2 sunUV = proj * .107;',
           'float upper = texture2D(uBranches, sunUV + gust * .158, 3.2).a;',
           'float lower = texture2D(uBranches, mat2(.96,-1.3,1.3,.96) * sunUV + .31 - gust * .103, 2.45).a;',
           'float rays = 1. - smoothstep(.16, .86, upper + lower * 1.24);',
-          'float incidence = clamp(dot(normal, directionalLights[0].direction), 0., 1.);',
+          'float incidence = clamp(dot(normal, sunLights[0].direction), 0., 1.);',
           'float nearGround = 1. - smoothstep(7., 17., vForestPosition.y);',
-          'float fill = (nearGround * .86 + .14) * (incidence * 1.27 + .06);',
-          'outgoingLight *= mix(vec3(.81,.87,.96),vec3(1.),rays);',
+          'float fill = (nearGround * .34 + .07) * (incidence * .84 + .018);',
+          'outgoingLight *= mix(vec3(.76,.814,.92),vec3(1.),rays);',
           'outgoingLight += diffuseColor.rgb * vec3(1.,.80,.48) * fill * rays;',
+          // Specular sky and forest fill reach the cache only through the mouth.
+          'float nest=1.-smoothstep(.85,1.28,length((vForestPosition-vec3(0.,13.14,-.94))*vec3(1.,1.02,.742)));',
+          'vec3 entrance=mat3(viewMatrix)*(vec3(.01,13.4,-2.16)-vForestPosition);',
+          'float portal=max(0.,dot(normal,normalize(entrance)))/(.38+dot(entrance,entrance));',
+          'outgoingLight=mix(outgoingLight,outgoingLight*vec3(.194,.134,.101)+diffuseColor.rgb*vec3(.64,.53,.42)*portal,nest);',
           '#endif',
           '#include <opaque_fragment>',
         ].join('\n'),
@@ -403,7 +464,9 @@ export async function makeArt(renderer, clock) {
       renderer.capabilities.getMaxAnisotropy(),
       name === 'bark' || name === 'moss' ? 8 : 4,
     );
-    if (!name.endsWith('-n')) t.colorSpace = T.SRGBColorSpace;
+    const light = name === 'sky' || name === 'heartwood' || name === 'bedding';
+    if (light) t.wrapT = T.ClampToEdgeWrapping;
+    else if (!name.endsWith('-n') && name !== 'veins') t.colorSpace = T.SRGBColorSpace;
     texture[name] = t;
   }
   const [shapes] = await Promise.all([
@@ -414,10 +477,14 @@ export async function makeArt(renderer, clock) {
       })
       .then(unpack),
     ...[
+      'sky',
+      'heartwood',
+      'bedding',
       'granite',
       'granite-n',
       'needles',
       'blades',
+      'veins',
       'earth-n',
       'tufts',
       'canopy',
@@ -453,7 +520,7 @@ export async function makeArt(renderer, clock) {
           [
             'vec3 earth=texture2D(map,vMapUv).rgb;',
             'vec3 moss=texture2D(tMoss,vMapUv*1.27).rgb;',
-            'float patchiness=smoothstep(.22,.74,vCarpet+.94*moss.g-.18);',
+            'float patchiness=smoothstep(.43,.88,vCarpet+.87*moss.g-.19);',
             'diffuseColor.rgb*=mix(earth*1.63,moss*vec3(.69,.85,.67),patchiness);',
           ].join('\n'),
         )
@@ -494,32 +561,69 @@ export async function makeArt(renderer, clock) {
         [
           'float depth=length(vViewPosition);',
           'if(depth<.74)discard;',
-          'outgoingLight+=diffuseColor.rgb*vec3(.22,.24,.135);',
+          'outgoingLight+=diffuseColor.rgb*vec3(.059,.076,.036);',
           '#include <opaque_fragment>',
         ].join('\n'),
       );
   };
-  const leafSkin = new T.MeshStandardMaterial({ side: T.DoubleSide, map: texture.blades, roughness: 0.53 });
-  leafSkin.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      ['outgoingLight+=diffuseColor.rgb*vec3(.20,.24,.115);', '#include <opaque_fragment>'].join('\n'),
-    );
-  };
+  const leafSkin = backlight(
+    new T.MeshStandardMaterial({
+      side: T.DoubleSide,
+      map: texture.blades,
+      bumpMap: texture.veins,
+      bumpScale: 0.0032,
+      roughness: 0.39,
+    }),
+    0.348,
+    1.24,
+    true,
+  );
+  const leaflets = backlight(
+    wind(lambert({ ...both, map: texture['oak-leaf'], alphaTest: 0.39 }), clock, 0.022),
+    0.252,
+    0.74,
+  );
+  const twigBark = lambert({ map: texture.bark, color: 0xbb9276, side: T.DoubleSide });
   const needle = wind(lambert({ ...both, map: texture.needles, alphaTest: 0.32 }), clock, 0.076);
   const stoneSkin = granite(texture),
     masonry = blockGeometry();
   const tufts = wind(lambert({ ...both, map: texture.tufts, alphaTest: 0.39 }), clock, 0.024);
   const grass = wind(lambert({ ...both }), clock, 0.039);
-  const sprouts = lambert(both);
+  // Fibres sit on the oriented bark. Both sides of a tiny blade share
+  // its tuft's normal, plus forward scattering at the bright tips.
+  const filaments = lambert(both);
+  filaments.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nnormal *= faceDirection;',
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+        #if NUM_SUN_LIGHTS > 0
+          vec3 V=normalize(vViewPosition);
+          float back=pow(max(0.,dot(-V,directLight.direction)),1.6);
+          float edge=pow(1.-clamp(dot(normal,V),0.,1.),2.);
+          outgoingLight += diffuseColor.rgb*(vec3(.077,.115,.033)+
+            directLight.color*(.022+back*(.046+.108*edge))*vec3(1.,.945,.61));
+        #endif
+        #include <opaque_fragment>`,
+      );
+  };
+  const petals = backlight(wind(lambert(both), clock, 0.128), 0.189, 0.393);
+  const sprouts = backlight(lambert(both), 0.253, 0.94);
   const fallen = lambert({ ...both, map: texture['oak-leaf'], alphaTest: 0.51 });
+  backlight(fallen, 0.28, 1.04);
+  backlight(tufts, 0.16, 0.44);
+  backlight(grass, 0.16, 0.37);
   const rock = stone(false),
     pillar = stone(true);
   const acorn = assemble(
     shapes,
     [
       ['nut', 0xe18628, (x, y, z) => 0.84 + 0.19 * Math.sin(Math.atan2(x, z) * 24) + y * 16],
-      ['cup', 0x945126, (x, y, z) => 0.83 + 0.24 * Math.cos(1120 * y)],
+      ['cup', 0x945126, (x, y) => 0.83 + 0.24 * Math.cos(1120 * y)],
       ['stalk', 0x673c1b],
     ],
     12,
@@ -536,7 +640,7 @@ export async function makeArt(renderer, clock) {
   const mushroom = assemble(
     shapes,
     [
-      ['acap', 0xe34016, (x, y, z) => clamp(0.65 + (y - 0.081) * 28, 0.6, 1.3)],
+      ['acap', 0xe34016, (x, y) => clamp(0.65 + (y - 0.081) * 28, 0.6, 1.3)],
       ['awart', 0xffebc9],
       ['agill', 0xd1ae8d],
       ['astem', 0xf3dbba, (x, y) => 0.45 + y * 6],
@@ -568,25 +672,58 @@ export async function makeArt(renderer, clock) {
   ]);
   const shell = new T.MeshStandardMaterial({ ...both, roughness: 0.41 });
   shell.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor=mix(.32,.85,step(.49,diffuseColor.g/max(.0001,diffuseColor.r)));',
-    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor=mix(.28,.83,step(.49,diffuseColor.g/max(.0001,diffuseColor.r)));',
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+      #if NUM_SUN_LIGHTS > 0
+        float peel=1.-smoothstep(.36,.54,diffuseColor.g/max(.0001,diffuseColor.r));
+        vec3 viewDir=normalize(vViewPosition);
+        vec3 env=reflect(-viewDir,normal);
+        float sky=smoothstep(.21,.89,env.y);
+        float fresnel=pow(1.-clamp(dot(viewDir,normal),0.,1.),4.);
+        float gleam=pow(max(0.,dot(env,directLight.direction)),67.);
+        outgoingLight+=directLight.color*(.004+.28*peel)*gleam;
+        outgoingLight+=vec3(.16,.224,.32)*(.03+.14*peel)*sky;
+        outgoingLight+=directLight.color*(.003+.015*peel)*fresnel*max(0.,dot(directLight.direction,normal));
+      #endif
+      #include <opaque_fragment>`,
+      );
   };
-  for (const surface of [ground, grass, leafSkin, tufts, moss, bark, fallen, sprouts, stoneSkin, shell])
-    canopyLight(surface, texture.canopy, clock, [sprouts, grass, tufts, leafSkin].includes(surface));
+  for (const surface of [
+    ground,
+    grass,
+    leafSkin,
+    tufts,
+    moss,
+    bark,
+    fallen,
+    sprouts,
+    stoneSkin,
+    shell,
+    petals,
+  ])
+    canopyLight(surface, texture.canopy, clock, [sprouts, grass, tufts, leafSkin, petals].includes(surface));
   return {
     texture,
     stoneSkin,
     masonry,
     needle,
     leafSkin,
+    leaflets,
+    twigBark,
     tufts,
     ground,
     bark,
     moss,
     foliage,
     grass,
+    filaments,
+    petals,
     fallen,
     sprouts,
     rock,

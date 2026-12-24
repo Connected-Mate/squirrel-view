@@ -48,7 +48,7 @@ def paws():
     poses = [
         ('land',   [-28,-36,-57], [-40,-51,-11], [-19,-38,22], [.16,.05,-.98], [-.31,.95,.05]),
         ('reach',  [-32,-12,-94], [-37,-36,-51], [-23,-41,-13], [-.07,.39,-.91], [-.14,.91,.39]),
-        ('grip',   [-16,-19,-53], [-38,-59,-38], [-24,-41,-3], [.24,.83,-.44], [-.94,.34,.18]),
+        ('grip',   [-16.1,-19.8,-53], [-37,-60,-37], [-24,-41,-3], [.18,.68,-.60], [-.93,.12,.30]),
         ('hook',   [-32, -4,-75], [-43,-46,-46], [-17,-38,-14], [-.12,.93,-.33], [-.08,.44,.98]),
     ]
     posed = []
@@ -68,14 +68,14 @@ def paws():
     pack.add('faces', np.vstack((f, cf)), '<u2')
     rest = v[:, 0]
     skin = np.array([.146, .055, .022]) * (1.-.56*np.clip((rest+12)/35,0,1))[:,None]
-    claws = np.array([.095,.045,.02])*(1.9-p.CC[:,None]*1.3)
+    claws = np.array([.139,.081,.047])*(1.9-p.CC[:,None]*1.3)
     pack.add('skin', np.sqrt(np.vstack((skin, claws)))*255, 'u1')
     rng = np.random.default_rng(108)
     # Finer sampling of the digits and silhouette. A tapered strip is built
     # at runtime for each lock, including the slate root and bright guard tip.
     prob = .17+.46*np.clip((p.hx+.028)/.04,0,1)+.18*(p.hue>1.2)
     prob *= np.where(p.hx<-.061,.08,1)
-    chosen = rng.choice(len(prob), size=26700, replace=False, p=prob/prob.sum())
+    chosen = rng.choice(len(prob), size=35200, replace=False, p=prob/prob.sum())
     x, h, z = p.hx[chosen], p.hue[chosen], p.hz[chosen]
     palm = np.clip((x+.021)/.037,0,1)[:,None]
     col = np.array([.032,.009,.003])+np.minimum(h,1)[:,None]**1.5*[.199,.091,.032]

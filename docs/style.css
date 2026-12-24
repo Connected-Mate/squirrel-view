@@ -106,7 +106,7 @@ svg {
 }
 .vignette {
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 46%, transparent 55%, #1617092c 82%, #10120664 118%);
+  background: radial-gradient(ellipse at 50% 46%, transparent 73%, #15150835 121%);
 }
 #menu {
   display: flex;
@@ -119,8 +119,8 @@ svg {
       90deg,
       rgba(8, 21, 15, 0.88),
       rgba(9, 22, 17, 0.67) 26%,
-      rgba(9, 20, 16, 0.2) 59%,
-      transparent 77%
+      rgba(9, 20, 16, 0.31) 45%,
+      transparent 60%
     ),
     linear-gradient(180deg, #07160f7a, transparent 23% 69%, #0a1a1194);
   text-shadow: 0 2px 18px #0414052e;
@@ -306,7 +306,7 @@ footer svg {
   inset: 0;
   background:
     linear-gradient(#071c14ab, #0b201adb),
-    url(media/share.jpg) center/cover;
+    url(media/share.jpg?v=2) center/cover;
   pointer-events: none;
 }
 #splash > * {
@@ -345,7 +345,11 @@ progress::-webkit-progress-value {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #0b160f4f, transparent 14% 82%, #09190f45);
+  background: linear-gradient(180deg, transparent 82%, #09190f3c);
+}
+#hud.minimal::before,
+#hud.examining::before {
+  display: none;
 }
 .counts,
 .tools,
@@ -1055,6 +1059,7 @@ body.touch #tip {
   padding: 3px 9px;
   font-size: 12px;
 }
+#hud.examining :is(#tip, #objective, #shortcuts),
 #hud.minimal :is(.counts, .heading, #objective, #tip, #shortcuts, #toast),
 body:not(.touch) #hud.minimal .tools {
   display: none;

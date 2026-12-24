@@ -15,7 +15,9 @@ const vertexShader = `
 
 const fragmentShader = `
   uniform float seconds, reflection;
-  uniform vec3 sunlight, wake;
+  uniform vec3 sunlight;
+  uniform highp sampler2DShadow shadowAtlas;
+  uniform mat4 nearSun,farSun;
   uniform vec4 rings[4];
   uniform sampler2D tDiffuse;
   varying vec4 projected;
@@ -72,10 +74,18 @@ const fragmentShader = `
     float bank=abs(d-188.*floor(d/188.+.5))-3.2-.8*sin(p.x*.092+.5)-.26*cos(p.x*.32);
     float shoal=smoothstep(-1.41,.2,bank);
     vec3 bottom=mix(vec3(.021,.116,.093),vec3(.093,.134,.072),shoal);
-    float sun=pow(max(0.,dot(dir,sunlight)),210.);
+    // The trees which break up a shaft also shade the moving water.
+    vec3 closeCoord=(nearSun*vec4(world,1.)).xyz;
+    vec3 farCoord=(farSun*vec4(world,1.)).xyz;
+    vec3 lightUV=len<6.?closeCoord:farCoord;
+    float lit=texture(shadowAtlas,lightUV-vec3(0.,0.,.00005));
+    lit=mix(lit,.46,smoothstep(29.,41.,len));
+    bottom*=mix(vec3(.48,.54,.67),vec3(1.46,1.29,1.03),lit);
+    float alignment=max(0.,dot(dir,sunlight));
+    float sun=lit*(.64*pow(alignment,190.)+3.89*pow(alignment,1330.));
     float gleam=smoothstep(.9,1.,sin(w*7.+t*.55))*(.4+noise(p*6.));
     vec3 river=mix(bottom*(.93+w*.32),sky,fresnel);
-    river+=vec3(1.,.86,.64)*(sun*5.2+.013*gleam)+vec3(.29,.41,.39)*foam;
+    river+=vec3(1.,.86,.64)*(sun*5.2+.019*gleam*lit)+vec3(.29,.41,.39)*foam;
     gl_FragColor=vec4(mix(river,vec3(.46,.51,.49),smoothstep(25.,80.,len)),.945-.31*shoal);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -83,7 +93,7 @@ const fragmentShader = `
 `;
 
 export class Stream {
-  constructor(scene, small, sun) {
+  constructor(scene, small, sun, light) {
     const uniforms = {
       tDiffuse: { value: null },
       textureMatrix: { value: new T.Matrix4() },
@@ -91,7 +101,9 @@ export class Stream {
       seconds: { value: 0 },
       reflection: { value: 0 },
       sunlight: { value: sun },
-      wake: { value: new T.Vector3() },
+      shadowAtlas: { value: null },
+      nearSun: { value: null },
+      farSun: { value: null },
       rings: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -12, 0)) },
     };
     const resolution = small ? 384 : 768;
@@ -111,7 +123,10 @@ export class Stream {
     this.nextRing = 0;
     this.reflection = false;
     const render = this.object.onBeforeRender.bind(this.object);
+    this.uniforms.nearSun.value = light.shadow.getMatrix(0);
+    this.uniforms.farSun.value = light.shadow.getMatrix(1);
     this.object.onBeforeRender = (renderer, target, camera) => {
+      this.uniforms.shadowAtlas.value = light.shadow.map.depthTexture;
       if (!this.reflection) return;
       // The reflected camera sees trees but never the first-person rig.
       this.object.getReflectionCamera(camera).layers.set(0);

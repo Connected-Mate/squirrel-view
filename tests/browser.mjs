@@ -49,11 +49,32 @@ try {
   const pause = () => (small ? tap('#pause') : page.keyboard.press('p'));
   const resume = () => tap('#continue');
   const started = Date.now();
+  if (process.env.LDR === '1')
+    await page.addInitScript(() => {
+      const query = WebGL2RenderingContext.prototype.getExtension;
+      WebGL2RenderingContext.prototype.getExtension = function (name) {
+        if (/^EXT_color_buffer_(float|half_float)$/.test(name)) return null;
+        return query.call(this, name);
+      };
+    });
   await page.goto(url);
   await playReady();
   console.log(engine, small ? 'touch' : 'keyboard', 'menu ready in', Date.now() - started, 'ms');
   assert.equal(await page.locator('video').count(), 0);
-  for (const name of ['oak.bin', 'forest.bin', 'paws.bin', 'flora.bin', 'game.js', 'style.css'])
+  for (const name of [
+    'oak.bin',
+    'forest.bin',
+    'paws.bin',
+    'flora.bin',
+    'agx.bin',
+    'trees.bin',
+    'sky.webp',
+    'heartwood.webp',
+    'bedding.webp',
+    'veins.webp',
+    'game.js',
+    'style.css',
+  ])
     assert.ok(requests.has(name), 'Missing ' + name);
   if (process.env.AUDIT) {
     const scan = await new AxeBuilder({ page }).analyze();
@@ -70,6 +91,31 @@ try {
   await tap('#play');
   await waitHud();
   assert.equal(await page.locator('#hud').getAttribute('data-motion'), 'nest');
+  // Sample the frame actually presented by the browser. The opening
+  // should retain a bright view outside and admit light to the right,
+  // even without floating point colour attachments.
+  const snapshot = await page.screenshot({ type: 'jpeg', quality: 90 });
+  const photometry = await page.evaluate(async (jpeg) => {
+    const image = new Image();
+    image.src = 'data:image/jpeg;base64,' + jpeg;
+    await image.decode();
+    const meter = document.createElement('canvas');
+    meter.width = 128;
+    meter.height = 72;
+    const ctx = meter.getContext('2d');
+    ctx.drawImage(image, 0, 0, 128, 72);
+    const mean = (x, y, w, h) => {
+      const { data } = ctx.getImageData(x, y, w, h);
+      let value = 0;
+      for (let i = 0; i < data.length; i += 4)
+        value += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+      return Math.round(value / (w * h));
+    };
+    return { left: mean(6, 27, 17, 14), opening: mean(64, 24, 11, 11), right: mean(105, 27, 17, 14) };
+  }, snapshot.toString('base64'));
+  console.log('Hollow light', photometry);
+  assert.ok(photometry.opening > photometry.left + 80, 'The aperture must open onto daylight');
+  if (!small) assert.ok(photometry.right > photometry.left + 22, 'The shaft should fall on the right wall');
   if (small) {
     const stick = await page.locator('#stick').boundingBox();
     if (browserType === chromium) {
@@ -97,6 +143,8 @@ try {
   await page.waitForFunction(() => document.getElementById('hud').dataset.motion !== 'air');
   await (small ? tap('#inspect') : page.keyboard.press('g'));
   await page.waitForSelector('#inspect[aria-pressed=true]', { state: 'attached' });
+  assert.equal(await page.locator('#objective').isHidden(), true);
+  assert.equal(await page.locator('#tip').isHidden(), true);
   await (small ? tap('#sniff') : page.keyboard.press('v'));
   await page.waitForSelector('#scent:not([hidden])');
   await (small ? tap('#map') : page.keyboard.press('m'));
