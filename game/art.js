@@ -331,6 +331,68 @@ function wind(mat, clock, amount) {
   return mat;
 }
 
+// Project the original oak leaf silhouettes along the light direction.
+// Two soft layers break up the diffuse light reaching the forest floor,
+// independent of the high-resolution shadow map used for nearby geometry.
+function canopyLight(material, silhouette, clock, flexible) {
+  const prior = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => (flexible ? 'flexible-' : 'understory-') + key;
+  material.onBeforeCompile = function (shader, renderer) {
+    prior.call(this, shader, renderer);
+    shader.uniforms.uBranches = { value: silhouette };
+    shader.uniforms.uSunTime = clock;
+    const varying = 'varying vec3 vForestPosition;\n';
+    shader.vertexShader =
+      varying +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        [
+          '#include <project_vertex>',
+          'vec4 woodPoint = vec4(transformed, 1.);',
+          '#ifdef USE_INSTANCING',
+          'woodPoint = instanceMatrix * woodPoint;',
+          '#endif',
+          'vForestPosition = (modelMatrix * woodPoint).xyz;',
+          // Push nearby stems aside so broad leaves cannot intersect the eye.
+          flexible
+            ? [
+                'vec3 toEye = vForestPosition - cameraPosition;',
+                'float flex = 1. - smoothstep(.08, .55, length(toEye));',
+                'vForestPosition.y -= flex * .21;',
+                'vForestPosition.xz += toEye.xz * (.67 * flex);',
+                'mvPosition = viewMatrix * vec4(vForestPosition, 1.);',
+                'gl_Position = projectionMatrix * mvPosition;',
+              ].join('\n')
+            : '',
+        ].join('\n'),
+      );
+    shader.fragmentShader =
+      varying +
+      'uniform sampler2D uBranches; uniform float uSunTime;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        [
+          '#if NUM_DIR_LIGHTS > 0',
+          'vec2 proj = vForestPosition.xz + vForestPosition.y * vec2(1.126, 1.608);',
+          'float gust = .041 * sin(uSunTime * .68 + proj.x * .85) + .022 * sin(uSunTime * 1.52 + proj.y * 1.37);',
+          'vec2 sunUV = proj * .107;',
+          'float upper = texture2D(uBranches, sunUV + gust * .158, 3.2).a;',
+          'float lower = texture2D(uBranches, mat2(.96,-1.3,1.3,.96) * sunUV + .31 - gust * .103, 2.45).a;',
+          'float rays = 1. - smoothstep(.16, .86, upper + lower * 1.24);',
+          'float incidence = clamp(dot(normal, directionalLights[0].direction), 0., 1.);',
+          'float nearGround = 1. - smoothstep(7., 17., vForestPosition.y);',
+          'float fill = (nearGround * .86 + .14) * (incidence * 1.27 + .06);',
+          'outgoingLight *= mix(vec3(.81,.87,.96),vec3(1.),rays);',
+          'outgoingLight += diffuseColor.rgb * vec3(1.,.80,.48) * fill * rays;',
+          '#endif',
+          '#include <opaque_fragment>',
+        ].join('\n'),
+      );
+  };
+  return material;
+}
+
 export async function makeArt(renderer, clock) {
   const loader = new T.TextureLoader();
   const texture = {};
@@ -504,6 +566,15 @@ export async function makeArt(renderer, clock) {
     ],
     ['full_stalk', 0x715432],
   ]);
+  const shell = new T.MeshStandardMaterial({ ...both, roughness: 0.41 });
+  shell.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\nroughnessFactor=mix(.32,.85,step(.49,diffuseColor.g/max(.0001,diffuseColor.r)));',
+    );
+  };
+  for (const surface of [ground, grass, leafSkin, tufts, moss, bark, fallen, sprouts, stoneSkin, shell])
+    canopyLight(surface, texture.canopy, clock, [sprouts, grass, tufts, leafSkin].includes(surface));
   return {
     texture,
     stoneSkin,
@@ -529,7 +600,7 @@ export async function makeArt(renderer, clock) {
     mossFar: lambert({ ...options, map: texture.moss }),
     solid: new T.MeshStandardMaterial({ ...both, roughness: 0.84 }),
     hull: new T.MeshStandardMaterial({ ...options, roughness: 0.93 }),
-    shell: new T.MeshStandardMaterial({ ...both, roughness: 0.43 }),
+    shell,
     soft: softTexture(),
     glow: softTexture(3.9),
   };

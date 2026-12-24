@@ -1,8 +1,8 @@
 import * as T from 'three';
-import { vec, color, makeArt, createMesh } from './art.js';
+import { vec, color, makeArt } from './art.js';
 import { Woods, Harvest } from './woods.js';
 import { SquirrelModel } from './squirrel.js';
-import { clamp, mix, random, TAU, terrain, treeRadius, WATER, wrap } from './world.js';
+import { clamp, mix, random, TAU } from './world.js';
 import { pack, buildOak } from './models.js';
 import { GroundCover } from './flora.js';
 import { Wildlife } from './life.js';
@@ -136,6 +136,8 @@ export class ForestRenderer {
     this.optics = new Optics(this.gl, sunDir, this.small);
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.economy = false;
+    this.reflect = true;
+    this.extraSamples = false;
     this.eyeY = 0;
     this.eyeInside = 0;
     this.lastShadow = vec(1000, 0, 0);
@@ -149,7 +151,8 @@ export class ForestRenderer {
     const aspect = w / h;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
-    this.gl.setPixelRatio(min(devicePixelRatio, Math.sqrt(this.pixelBudget / (w * h)), 2));
+    const native = this.extraSamples ? max(1.48, devicePixelRatio) : devicePixelRatio;
+    this.gl.setPixelRatio(min(native, Math.sqrt(this.pixelBudget / (w * h)), 2));
     this.gl.setSize(w, h, false);
     this.optics.resize();
   }
@@ -213,20 +216,25 @@ export class ForestRenderer {
     camera.updateMatrixWorld();
     this.model.update(p, time, dt, camera, sunDir, inside, menu);
     this.sky.position.copy(camera.position);
-    this.water.update(p, time, !this.economy && this.optics.hdr && !menu);
+    this.water.update(p, time, this.reflect && this.optics.hdr && !menu);
   }
 
   draw(p, time, dt, menu = false) {
     this.clock.value = time;
     this.follow(p, time, dt, menu);
+    // The hoard sits deep inside the hollow. Skip the tiny meshes when
+    // the player is on the forest floor or exploring another tree.
+    this.oak.userData.nestDetails.visible = hypot(p.x, p.y - 12.69, p.z + 0.88) < 9;
     this.woods.refresh(p.x, p.z);
     const last = this.woods.queue.length;
     const changed = this.woods.addNext();
     const center = this.lastShadow;
     if (
+      this.previousCount !== p.bag ||
       hypot(p.x - center.x, p.y - center.y, p.z - center.z) > 2.1 ||
       (changed && (last === 1 || last % 4 === 0))
     ) {
+      this.previousCount = p.bag;
       center.set(p.x, p.y, p.z);
       this.light.target.position.copy(center);
       this.light.position.copy(center).addScaledVector(sunDir, 59);

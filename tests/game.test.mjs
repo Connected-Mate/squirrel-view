@@ -16,12 +16,12 @@ function until(p, condition, input = { forward: 1 }, limit = 600) {
 function at(forest, x, z, yaw = 0) {
   return new Squirrel(forest, () => {}, { version: 1, x, z, y: terrain(x, z), yaw, pitch: 0.1 });
 }
-function to(p, x, z, jump = false) {
-  for (let i = 0; i < 180; i++) {
+function to(p, x, z, jump = false, sprint = false) {
+  for (let i = 0; i < (sprint ? 1700 : 180); i++) {
     const d = Math.hypot(x - p.x, z - p.z);
     if (d < 0.21) break;
     p.yaw = Math.atan2(x - p.x, p.z - z);
-    step(p, { forward: Math.min(1, d * 1.52), jump: jump && i === 0 });
+    step(p, { forward: Math.min(1, d * 1.52), jump: jump && i === 0, sprint: sprint && d > 3 });
   }
   run(p, 35, {});
 }
@@ -128,6 +128,14 @@ test('Golden acorns have distinct sites. The bridge log and the ruined wall are 
   to(crossing, ford.x, ford.z);
   assert.equal(crossing.lastFloor, 'log');
   assert.ok(crossing.gold.has('ford'));
+  const ridge = places.find((site) => site.id === 'pines');
+  const climber = at(f, ridge.x, ridge.z - 3, Math.PI);
+  until(climber, () => climber.ledge?.id === 'peak-0');
+  step(climber, { action: true });
+  assert.equal(climber.support?.limb?.id, 'peak-0');
+  until(climber, () => climber.gold.has('pines'));
+  assert.equal(climber.lastFloor, 'branch');
+
   const player = at(f, -41.92, 20);
   const wall = f.tile(-2, 1).rocks.filter((r) => r.course);
   assert.equal(wall.length, 7);
@@ -150,6 +158,41 @@ test('Golden acorns have distinct sites. The bridge log and the ruined wall are 
     step(next);
     assert.equal(next.bag, arrival.bag);
   }
+});
+
+test('A complete circuit from the hollow collects all six golden acorns and banks them without respawning', () => {
+  const f = new Forest();
+  const p = new Squirrel(f);
+  const runTo = (x, z) => to(p, x, z, false, true);
+  // Walk off the starting limb, take the lower route to the river and cross on the log.
+  to(p, 0, -4);
+  to(p, 2.2, -4);
+  to(p, 2, -10.65);
+  to(p, 3.12, -17.58);
+  to(p, 4, -25);
+  assert.ok(p.gold.has('ford'));
+  for (const id of ['stones', 'mushrooms', 'flowers']) {
+    const site = places.find((s) => s.id === id);
+    runTo(site.x, site.z);
+    assert.ok(p.gold.has(id));
+  }
+  runTo(-6, 71);
+  to(p, -6, 72.4);
+  until(p, () => p.ledge?.id === 'peak-0');
+  step(p, { action: true });
+  until(p, () => p.gold.has('pines'));
+  runTo(-41.92, 20);
+  for (const r of f.tile(-2, 1).rocks.filter((q) => q.course)) to(p, r.x, r.z, true);
+  assert.equal(p.gold.size, 6);
+  assert.equal(p.found.size, 7);
+  const supplies = p.bag;
+  runTo(0, -3.35);
+  assert.equal(p.bag, 0);
+  assert.ok(p.stored >= supplies);
+  assert.ok(p.distance > 400);
+  const resumed = new Squirrel(new Forest(), () => {}, p.serialize());
+  assert.equal(resumed.gold.size, 6);
+  assert.equal(resumed.stored, p.stored);
 });
 
 test('Free travel crosses many stream sectors without hitting boundaries. Returning tiles are stable.', () => {

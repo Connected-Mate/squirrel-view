@@ -6,6 +6,7 @@ import { Controls } from './input.js';
 import { Atlas } from './map.js';
 import { Interface } from './interface.js';
 import { translations } from './text.js';
+import { Quality } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
 const bind = (id, fn) => $(id).addEventListener('click', fn);
@@ -51,6 +52,7 @@ const controls = new Controls(p, command);
 const ui = new Interface(p, controls);
 const atlas = new Atlas(p, save);
 const small = controls.touch || innerWidth < 740;
+const display = new Quality(small, quality);
 let renderer,
   minimal = !!options.minimal;
 let mode = 'menu',
@@ -95,7 +97,9 @@ function translate() {
 }
 function budget() {
   renderer.economy = quality === 1;
-  renderer.pixelBudget = quality === 1 ? 650000 : quality === 2 ? 4300000 : small ? 1000000 : 2500000;
+  renderer.pixelBudget = display.budget;
+  renderer.extraSamples = quality === 2;
+  renderer.reflect = quality !== 1 && display.level === 0;
   renderer.resize();
 }
 function scene() {
@@ -112,6 +116,7 @@ function resume() {
   controls.set(true);
   audio.set(true);
   accumulator = lastFrame = 0;
+  display.resetWindow();
   lastHud = lastSound = -1;
   ui.update();
   renderer.lastShadow.set(10000, 0, 0);
@@ -242,6 +247,7 @@ for (const key of ['sniff', 'inspect', 'map', 'pause', 'fullscreen', 'minimal'])
 for (const button of document.querySelectorAll('.sound')) button.onclick = toggleAudio;
 bind('graphics', () => {
   quality = (quality + 1) % 3;
+  display.select(quality);
   settings();
   budget();
   scene();
@@ -308,6 +314,7 @@ function frame(stamp) {
   }
   controls.gamepad();
   if (mode !== 'play') return;
+  if (display.measure(delta)) budget();
   accumulator += delta;
   while (accumulator >= step) {
     p.tick(step, controls.sample(step));

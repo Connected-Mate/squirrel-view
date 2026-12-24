@@ -149,10 +149,11 @@ function treeWood(t, quality, bark, top, leaves, needles) {
   const canopyBase = t.style === 'home' ? 0.52 : 0.43 + rng() * 0.13;
   const trunk = [];
   const point = (f) => {
-    const lean = smooth(0.55, 1, f);
+    const lean = smooth(0.65, 1, f);
+    const bend = r * 0.15 * smooth(0, 0.18, f);
     return {
-      x: x + lean * (1.9 * twist + sin(f * 13 + twist) * r),
-      z: z + lean * (1.7 * twist + cos(f * 11 + angle) * r),
+      x: x + lean * (1.9 * twist + sin(f * 13 + twist) * r) + bend * sin(f * 11 + angle),
+      z: z + lean * (1.7 * twist + cos(f * 11 + angle) * r) + bend * cos(f * 13 + twist),
       y: base + f * h,
       r: treeRadius(t, base + f * h) * mix(1, 0.12, smooth(0.68, 1, f)),
       tint: mix(0.53, 1, smooth(-0.04, 0.18, f)),
@@ -160,7 +161,7 @@ function treeWood(t, quality, bark, top, leaves, needles) {
   };
   const heights = distant
     ? [-0.078, 0.17, 0.76, 1]
-    : [-0.06, 0, 0.033, 0.075, 0.22, 0.52, 0.62, 0.71, 0.805, 0.89, 0.954, 1];
+    : [-0.06, 0, 0.033, 0.075, 0.17, 0.26, 0.34, 0.43, 0.52, 0.62, 0.71, 0.805, 0.89, 0.954, 1];
   for (const s of heights) trunk.push(point(s));
   if (t.style !== 'home')
     bark.tube(trunk, near ? 15 : distant ? 6 : 9, barkColor, { seed: angle, rough: 0.077 });
@@ -215,6 +216,26 @@ function treeWood(t, quality, bark, top, leaves, needles) {
       };
       bark.tube([{ ...end, r: end.r * 0.82 }, mid, pt], near ? 5 : 3, barkColor);
       if (fork() > 0.27) crown(leaves, pt, high ? 2.54 : 1.55, leafColor, fork, quality);
+    }
+    // Secondary twigs break up the silhouette of straight runnable limbs.
+    if (!t.style && near) {
+      const axis = pts[Math.max(1, Math.floor(pts.length * 0.51))];
+      const skew = a + (fork() < 0.5 ? 1 : -1) * (0.49 + fork() * 0.94);
+      const side = 0.67 + fork() * 1.49;
+      const tip = {
+        x: axis.x + sin(skew) * side,
+        z: axis.z - cos(skew) * side,
+        y: axis.y + 0.3 + fork() * 0.95,
+        r: 0.013,
+      };
+      const elbow = {
+        x: mix(axis.x, tip.x, 0.43) + 0.25 * cos(skew),
+        z: mix(axis.z, tip.z, 0.43) + 0.28 * sin(skew),
+        y: mix(axis.y, tip.y, 0.55) + 0.33 * (fork() - 0.28),
+        r: axis.r * 0.2,
+      };
+      bark.tube([{ ...axis, r: axis.r * 0.46 }, elbow, tip], 4, barkColor);
+      if (fork() < 0.81) crown(leaves, tip, 1.58 + fork() * 0.85, leafColor, fork, quality);
     }
     const count = high ? 2 : 1;
     const noLeaves = limb.id === 'home-0' || limb.id === 'west-0' || limb.id === 'east-0';
@@ -277,6 +298,40 @@ function treeWood(t, quality, bark, top, leaves, needles) {
   }
 }
 
+// Light-catching hazel shoots grow in small colonies between mature trunks.
+function shrubs(tile, quality, bark, leaves) {
+  if (quality === 2) return;
+  const rng = random(tile.seed + 226);
+  const twigTint = color(0xa58c65);
+  for (let i = 0; i < 10; i++) {
+    const x = tile.x + (rng() - 0.5) * TILE,
+      z = tile.z + (rng() - 0.5) * TILE;
+    if (riverDistance(x, z) < 0.69 || (abs(x) < 3.8 && z < 4 && z > -34)) continue;
+    if (tile.sites.some((s) => hypot(s.x - x, s.z - z) < s.radius * 0.71)) continue;
+    if (tile.trees.some((t) => hypot(t.x - x, t.z - z) < t.r + 1.24)) continue;
+    const y = terrain(x, z) - 0.12;
+    const h = 1.28 + 3.1 * rng(),
+      a = rng() * TAU;
+    const tint = color(0x94b63b)
+      .lerp(color(0xe6982b), 0.73 * autumn(x, z) + rng() * 0.23)
+      .multiplyScalar(0.62 + rng() * 0.49);
+    for (let k = 0; k < 4; k++) {
+      const angle = a + k * 2.39,
+        d = 0.74 + rng() * 0.53;
+      const ox = sin(angle) * d,
+        oz = cos(angle) * d;
+      const rise = h * (0.57 + rng() * 0.44);
+      const elbow = { x: x + ox * 0.38, y: y + rise * 0.55, z: z + oz * 0.4, r: 0.022 };
+      const tip = { x: x + ox, y: y + rise, z: z + oz, r: 0.005 };
+      bark.tube([{ x, y, z, r: 0.052 }, elbow, tip], 3, twigTint);
+      crown(leaves, tip, 0.83 + rng() * 0.86, tint, rng, 1);
+      const fork = { x: elbow.x - oz * 0.57, z: elbow.z + ox * 0.57, y: elbow.y + rise * 0.16, r: 0.008 };
+      bark.tube([elbow, fork], 3, twigTint);
+      crown(leaves, fork, 0.8 + rng() * 0.51, tint, rng, 1);
+    }
+  }
+}
+
 function grassTuft(batch, x, y, z, size, tint, rng, quality) {
   const n = quality ? 4 : 7;
   const phase = rng() * TAU;
@@ -335,24 +390,93 @@ function grassTuft(batch, x, y, z, size, tint, rng, quality) {
   }
 }
 
+const pollen = color(0xffaf12);
+const stem = color(0x729838);
 function daisy(batch, x, y, z, rng, petals) {
   const h = 0.23 + 0.38 * rng(),
-    size = 0.077 + 0.071 * rng();
-  const leaf = color(0x6a9632);
-  const k = batch.vertex(x - 0.009, y, z, 0, 1, 0, 0, 0, leaf);
-  batch.vertex(x + 0.009, y, z, 0, 1, 0, 1, 0, leaf);
-  batch.vertex(x, y + h + 0.02, z, 0, 1, 0, 1, 1, leaf);
-  batch.index.push(k, k + 1, k + 2);
+    size = 0.068 + 0.071 * rng();
   const phase = TAU * rng();
-  const center = batch.vertex(x, y + h + 0.018, z, 0, 1, 0, 0.5, 1, color(0xffb016), 1.2);
-  for (let i = 0; i < 7; i++) {
-    const a = phase + (i * TAU) / 7;
+  const u = sin(phase),
+    v = cos(phase);
+  const cx = x + h * u * 0.21,
+    cz = z + h * v * 0.21;
+  const k = batch.vertex(x - 0.006, y, z, 0, 1, 0, 0, 0, stem, 0.39);
+  batch.vertex(x + 0.006, y, z, 0, 1, 0, 1, 0, stem, 0.42);
+  batch.vertex(cx + 0.004, y + h, cz, 0, 1, 0, 1, 1, stem, 0.86);
+  batch.vertex(cx - 0.004, y + h, cz, 0, 1, 0, 0, 1, stem);
+  batch.quad(k, k + 1, k + 2, k + 3);
+  const n = 6 + Math.floor(size * 24);
+  const cup = 0.25 * size;
+  const center = batch.vertex(cx, y + h + cup * 0.81, cz, u * 0.29, 0.94, v * 0.29, 0.5, 1, pollen, 1.36);
+  for (let i = 0; i < n; i++) {
+    const a = phase + (i * TAU) / n;
+    batch.vertex(
+      cx + cup * sin(a),
+      y + h - 0.12 * size * cos(a - phase),
+      cz + cup * cos(a),
+      sin(a) * 0.52,
+      0.84,
+      cos(a) * 0.52,
+      0,
+      1,
+      pollen,
+      0.7,
+    );
+  }
+  for (let i = 0; i < n; i++) {
+    const a = phase + ((i + 0.5) * TAU) / n;
     const dx = sin(a) * size,
       dz = cos(a) * size;
-    const s = batch.vertex(x + dx * 0.22, y + h, z + dz * 0.22, 0, 1, 0, 0, 1, petals);
-    batch.vertex(x + dx + dz * 0.28, y + h + 0.021, z + dz - dx * 0.28, 0, 1, 0, 1, 1, petals, 1.4);
-    batch.vertex(x + dx - dz * 0.28, y + h + 0.021, z + dz + dx * 0.28, 0, 1, 0, 1, 1, petals, 1.35);
-    batch.index.push(s, s + 1, s + 2, center, s, s + 2);
+    const lean = -0.46 * cos(a - phase);
+    const height = y + h + size * lean * 0.7;
+    const s = batch.vertex(
+      cx + dx * 0.17,
+      y + h - 0.014,
+      cz + dz * 0.17,
+      u * 0.35,
+      0.87,
+      v * 0.35,
+      0,
+      1,
+      petals,
+      0.53,
+    );
+    for (const sign of [-1, 1])
+      batch.vertex(
+        cx + dx * 0.73 + dz * 0.248 * sign,
+        height + size * 0.12,
+        cz + dz * 0.73 - dx * 0.248 * sign,
+        u * 0.38 - sign * 0.18,
+        0.89,
+        v * 0.38,
+        1,
+        1,
+        petals,
+        1.21,
+      );
+    batch.vertex(
+      cx + dx,
+      y + h + size * (0.15 + lean + 0.129 * sin(i * 2.8)),
+      cz + dz,
+      u * 0.56,
+      0.81,
+      v * 0.56,
+      1,
+      1,
+      petals,
+      1.43,
+    );
+    batch.index.push(
+      center,
+      center + 1 + i,
+      center + 1 + ((i + 1) % n),
+      s,
+      s + 1,
+      s + 2,
+      s + 1,
+      s + 3,
+      s + 2,
+    );
   }
 }
 
@@ -521,6 +645,7 @@ function buildSector(tile, quality, art) {
     canopy = new Batch(),
     needles = new Batch();
   for (const tree of tile.trees) treeWood(tree, quality, bark, moss, canopy, needles);
+  shrubs(tile, quality, bark, canopy);
   needles.build(parent, art.needle, quality === 0);
   for (const limb of tile.limbs)
     if (!limb.tree) {
@@ -591,11 +716,15 @@ export class Harvest {
   constructor(scene, art) {
     this.acorns = new T.InstancedMesh(art.acorn, art.shell, 220);
     this.rare = new T.InstancedMesh(art.golden, art.shell, 12);
+    // Close nuts use the same individually sculpted cup scales as the paws.
+    // Transform the original hand coordinate system to the forest mesh axes.
+    this.close = new T.InstancedMesh(art.fruit, art.shell, 6);
+    this.upend = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, -1).normalize(), PI);
     this.sprite = new T.Object3D();
-    for (const set of [this.acorns, this.rare]) {
+    for (const set of [this.acorns, this.rare, this.close]) {
       set.frustumCulled = false;
-      set.castShadow = false;
-      set.receiveShadow = false;
+      set.castShadow = set === this.close;
+      set.receiveShadow = set !== this.rare;
       set.instanceMatrix.setUsage(T.DynamicDrawUsage);
       scene.add(set);
     }
@@ -615,18 +744,21 @@ export class Harvest {
     scene.add(this.glints);
   }
   update(player, time) {
-    this.acorns.count = this.rare.count = 0;
+    this.acorns.count = this.rare.count = this.close.count = 0;
     const sprite = this.sprite,
       dots = this.glints.geometry;
     let count = 0;
     for (const nut of player.local.nuts) {
-      if (player.collected(nut) || (nut.x - player.x) ** 2 + (nut.z - player.z) ** 2 > 21 ** 2) continue;
-      const set = nut.rare ? this.rare : this.acorns;
+      const range = (nut.x - player.x) ** 2 + (nut.z - player.z) ** 2;
+      if (player.collected(nut) || range > 21 ** 2) continue;
+      const near = range + (nut.y - player.y - 0.43) ** 2 < 3.8 ** 2;
+      const set = nut.rare ? this.rare : near && this.close.count < 6 ? this.close : this.acorns;
       if (set.count >= set.instanceMatrix.count) continue;
-      const bob = time * 2.85 + nut.phase;
-      const y = nut.y - (nut.rare ? 0.021 : 0.066) + sin(bob) * 0.003;
+      const y = nut.y - (nut.rare ? 0.021 : 0.083);
       sprite.position.set(nut.x, y, nut.z);
       sprite.rotation.set(0.39 + sin(nut.phase) * 0.42, nut.phase, 1.22 + 0.25 * sin(nut.phase));
+      if (set === this.close) sprite.quaternion.multiply(this.upend);
+      sprite.scale.setScalar(set === this.close ? 12 : 1);
       sprite.updateMatrix();
       set.setMatrixAt(set.count++, sprite.matrix);
       if (player.scent > 0 || nut.rare) dots.attributes.position.setXYZ(count++, nut.x, y, nut.z);
@@ -635,5 +767,6 @@ export class Harvest {
     dots.attributes.position.needsUpdate = true;
     dots.setDrawRange(0, count);
     this.acorns.instanceMatrix.needsUpdate = this.rare.instanceMatrix.needsUpdate = true;
+    this.close.instanceMatrix.needsUpdate = true;
   }
 }

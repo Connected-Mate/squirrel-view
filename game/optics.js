@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { clamp, mix } from './world.js';
+import { clamp } from './world.js';
 
 const vertex = `
   varying vec2 coord;
@@ -14,7 +14,7 @@ const shared = `
   uniform mat4 eyeToWorld;
   uniform vec3 sunlight;
   uniform vec2 sunPoint, texel, scale, clipping;
-  uniform float sunFacing, uTime, cabin, grip, focusNear, rushing, fine;
+  uniform float sunFacing, uTime, cabin, grip, focusNear, rushing;
   const vec3 warm=vec3(1.,.839,.594);
   float unit(float x){return clamp(x,0.,1.);}
   float random2(vec2 xy){return fract(52.982*fract(dot(xy,vec2(.06711056,.00583715))));}
@@ -106,7 +106,8 @@ const compose =
     float nearDefocus=(1.-smoothstep(.16,nearLimit,d))*(1.-paws);
     float focus=grip*(1.-paws)*smoothstep(.11,.83,d);
     float soft=max(focus*9.6,nearDefocus*2.7)+paws*(.23+edge*.94)*(1.-grip*.83);
-    float movement=rushing*.016*edge;
+    float movement=rushing*.019*edge;
+    soft*=clamp(1./(830.*texel.y),.6,1.8);
     vec3 base=texture2D(hdr,uv).rgb;
     if(soft>.33||movement>.0003){
       float a=6.28*random2(gl_FragCoord.xy);
@@ -114,8 +115,9 @@ const compose =
       mat2 spiral=mat2(-.73737,-.67549,.67549,-.73737);
       vec3 sum=base;
       float w=1.;
-      for(int i=0;i<13;i++){
-        float t=(float(i)+.71)/13.;
+      int taps = grip>.3 ? 23 : 13;
+      for(int i=0;i<taps;i++){
+        float t=(float(i)+.71)/float(taps);
         vec2 pt=uv+dir*sqrt(t)*soft*texel+c*(t-.5)*movement;
         float z=distAt(pt);
         // Keep the outline of the hands crisp against the soft background.
@@ -130,9 +132,11 @@ const compose =
     }
     vec4 scattering=texture2D(indirect,uv);
     vec3 col=base*mix(scattering.a,1.,paws);
+    float field=smoothstep(.85,3.8,d)*(1.-smoothstep(81.,190.,d));
+    col*=mix(vec3(1.),vec3(.92,.948,.98),field);
     float facing=max(0.,dot(rd,sunlight));
-    float haze=(1.-exp(-.005*max(0.,min(d,57.)-1.6)))*(1.-smoothstep(105.,145.,d));
-    col=mix(col,vec3(.23,.29,.35)+warm*(.34*pow(facing,4.)+.85*pow(facing,40.)),haze);
+    float haze=(1.-exp(-.00365*max(0.,min(d,57.)-1.6)))*(1.-smoothstep(105.,145.,d));
+    col=mix(col,vec3(.18,.241,.32)+warm*(.35*pow(facing,4.)+.76*pow(facing,40.)),haze);
     col+=scattering.rgb*(1.-.86*paws);
     col*=mix(1.045,.72,edge);
     col*=vec3(1.03,1.,.976);
@@ -140,8 +144,8 @@ const compose =
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     vec3 outColor=gl_FragColor.rgb;
-    outColor=mix(vec3(energy(outColor)),outColor,1.14);
-    outColor=.49+(outColor-.49)*1.129;
+    outColor=mix(vec3(energy(outColor)),outColor,1.17);
+    outColor=.49+(outColor-.49)*mix(1.142,1.21,field);
     outColor+=vec3(.015,.021,.033)*max(.0,1.-energy(outColor)*2.);
     outColor+=.016*(random2(gl_FragCoord.xy+fract(uTime)*5.)-.5);
     gl_FragColor=vec4(outColor,1.);
@@ -187,7 +191,6 @@ export class Optics {
       cabin: { value: 0 },
       grip: { value: 0 },
       sunFacing: { value: 1 },
-      fine: { value: 1 },
       focusNear: { value: 0 },
       rushing: { value: 0 },
       eyeToWorld: { value: new T.Matrix4() },

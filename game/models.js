@@ -217,6 +217,9 @@ export function buildOak(art, data, small) {
     if (key === 'limb' || key === 'land')
       cushion(g, art, root, rng, (key === 'limb' ? 35400 : 6700) * (small ? 0.56 : 1));
   }
-  bedding(root, art, data, rng);
+  const nestDetails = new T.Group();
+  bedding(nestDetails, art, data, rng);
+  root.add(nestDetails);
+  root.userData.nestDetails = nestDetails;
   return root;
 }

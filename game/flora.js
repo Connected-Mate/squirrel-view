@@ -17,7 +17,7 @@ import {
   mix,
 } from './world.js';
 
-const { sin, cos, hypot, floor, max, min } = Math;
+const { sin, cos, hypot, floor } = Math;
 const step = TILE / 32;
 
 // Match the triangles that the renderer actually draws on steep banks.
@@ -143,7 +143,7 @@ export class GroundCover {
                 x,
                 y - 0.023,
                 z,
-                (4.6 + light + perturb * 2) * f,
+                (3.88 + light + perturb * 1.68) * f,
                 turn + l * 2,
                 pitch,
                 tilt,

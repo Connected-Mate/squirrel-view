@@ -29,7 +29,7 @@ Tu te réveilles dans le creux d’un chêne, les pattes posées sur un nid de b
 
 Sur écran tactile, utilise le joystick gauche pour avancer et fais glisser le doigt à droite pour regarder autour de toi. Pousse le joystick à fond pour courir. Touche le compteur de glands pour en examiner un.
 
-Le jeu nécessite WebGL 2 avec accélération graphique. Les menus sont disponibles en français et en anglais. Le mode **Élevés** privilégie la résolution. Le mode **Éco** allège les effets sur les appareils plus modestes.
+Le jeu nécessite WebGL 2 avec accélération graphique. Les menus sont disponibles en français et en anglais. Dans le menu de pause, **Graphismes** permet de choisir **Auto**, **Éco** ou **Élevés**. Le mode automatique ajuste la résolution lors des ralentissements prolongés. Les réglages élevés privilégient la finesse des détails, le mode économique allège les effets.
 
 ## Exécuter le jeu en local
 
@@ -59,11 +59,12 @@ Les tests du navigateur lancent leur propre serveur. La variable `SITE` permet d
 ```sh
 npx playwright install chromium webkit
 npm run test:browser
+BROWSER=chrome npm run test:journey
 MOBILE=1 BROWSER=webkit npm run test:browser
 AUDIT=1 BROWSER=chrome SITE=https://connected-mate.github.io/squirrel-view/ npm run test:browser
 ```
 
-La dernière commande utilise une installation locale de Google Chrome et contrôle aussi l’accessibilité de l’écran d’accueil. Pour publier, versionne les changements de `docs/` avec les sources. GitHub Pages sert le dossier `/docs` de la branche `main`.
+Le test `test:journey` pilote une manette virtuelle pour parcourir la forêt, ramasser les six glands dorés, rentrer au chêne et vérifier la sauvegarde après rechargement. Les commandes avec `BROWSER=chrome` utilisent une installation locale de Google Chrome. La dernière vérifie aussi l’accessibilité de l’écran d’accueil. Pour publier, versionne les changements de `docs/` avec les sources. GitHub Pages sert le dossier `/docs` de la branche `main`.
 
 ## Fabrication de la forêt
 

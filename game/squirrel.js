@@ -93,15 +93,18 @@ function material(uniforms, type) {
     side: T.DoubleSide,
     vertexShader: [
       'uniform vec2 lens; uniform vec3 lightDir,offset;uniform vec4 blend;',
-      'uniform float sideSign, roll, strength, gilded;',
+      'uniform float sideSign, roll, strength, gilded, examine;',
       'varying vec3 vTint,vNormal,vEye;',
-      nut ? 'attribute vec3 color;' : 'attribute vec3 tint,reaching,gripping,hooked,n0,n1,n2,n3;',
+      nut
+        ? 'attribute vec3 color; varying vec3 fruitPoint;'
+        : 'attribute vec3 tint,reaching,gripping,hooked,n0,n1,n2,n3;',
       'void main(){',
       nut
         ? [
             'vec3 pt=(modelMatrix*vec4(position,1.)).xyz;',
             'vNormal=normalize(mat3(modelMatrix)*normal);',
-            'vTint=mix(color,vec3(.99,.52,.057),gilded);',
+            'fruitPoint=position*1000.;',
+            'vTint=mix(color,vec3(.99,.52,.057)*(.48+1.93*color.r),gilded);',
           ].join('\n')
         : [
             'vec3 pt=position*blend.x+reaching*blend.y+gripping*blend.z+hooked*blend.w;',
@@ -112,16 +115,18 @@ function material(uniforms, type) {
             'pt+=offset;vNormal=normalize(n);vTint=tint;',
           ].join('\n'),
       'vEye=-pt;',
+      'pt.xy*=1.+.167*examine;',
       'float q=-pt.z;',
       'pt.y-=q*max(0.,lens.y-.65)*.59;',
       'gl_Position=vec4(pt.xy/lens,q*(-.72+q*.0084),q);',
       '}',
     ].join('\n'),
     fragmentShader: [
+      nut ? 'varying vec3 fruitPoint;' : '',
       'varying vec3 vTint,vNormal,vEye; uniform float strength;uniform vec3 lightDir;',
       'void main(){',
       'vec3 eye=normalize(vEye); vec3 n=normalize(vNormal);',
-      'float facing=max(0.,dot(n,eye));float rim=pow(1.-facing,3.);',
+      'float facing=clamp(dot(n,eye),0.,1.);float rim=pow(1.-facing,3.);',
       'float light=dot(n,lightDir);',
       'vec3 halfDir=normalize(lightDir+eye);',
       'float spec=pow(max(0.,dot(n,halfDir)),28.);',
@@ -131,17 +136,25 @@ function material(uniforms, type) {
         ? [
             'float back=pow(max(.0,-dot(eye,lightDir)),1.6);',
             'float fringe=pow(1.-clamp(abs(dot(n,eye)),0.,1.),2.8);',
-            'vec3 color=vTint*(skylight*1.06+warm*(.26+3.46*max(0.,light)+back*fringe*1.66));',
-            'color+=warm*(spec*.11+back*fringe*.065);',
+            'float sunward=clamp(dot(n,normalize(vec3(lightDir.xy,.025))),0.,1.);',
+            'vec3 color=vTint*vec3(1.,1.06,1.08)*(skylight*.82+warm*(.14+3.3*max(0.,light)+back*fringe*2.7));',
+            'color+=warm*(spec*.32+back*fringe*(.023+.52*pow(sunward,3.)));',
           ].join('\n')
         : nut
           ? [
-              'float cap=step(.51,vTint.g/max(.0001,vTint.r));',
-              'float gloss=pow(max(0.,dot(n,normalize(vec3(-.29,.56,.78)))),27.);',
-              'float fleck=fract(sin(dot(floor(vEye.xy*9.),vec2(65.81,91.37)))*451.39);',
-              'vec3 color=vTint*(skylight+warm*(2.8*max(0.,light)+.41))*(.92+.19*fleck);',
-              'color+=warm*(.32*spec+.09*rim)*(1.-cap*.83);',
-              'color+=vec3(.25,.37,.57)*(.43*gloss+.07*max(n.y,0.))*(1.-cap*.9);',
+              'float cap=1.-smoothstep(1.6,2.,fruitPoint.y);',
+              'vec3 reflection=reflect(-eye,n);',
+              'float wet=1.-.91*cap;',
+              'float fleck=fract(sin(dot(floor(fruitPoint.xy*12.),vec2(65.81,91.37)))*451.39);',
+              'float point=clamp(dot(reflection,lightDir),0.,1.);',
+              'float glint=pow(point,111.);',
+              'float sky=smoothstep(.04,.67,reflection.y);',
+              'float diffuse=.19+.37*max(n.y,0.)+2.18*max(light,0.);',
+              'vec3 color=vTint*(skylight*.72+warm*diffuse)*(.935+.125*fleck);',
+              'color*=mix(vec3(.75,.91,1.04),vec3(.85,.89,.93),cap);',
+              'color+=warm*(1.9*glint+.72*spec+.11*rim)*(.055+wet);',
+              'color+=vec3(.21,.32,.5)*sky*(.088+wet*.2)*(.62+.52*fleck);',
+              'color+=warm*.024*max(.0,n.y);',
             ].join('\n')
           : ['vec3 color=vTint*(skylight+warm*(.46+1.6*max(0.,light)))+warm*(spec*.042+.015*rim);'].join(
               '\n',
@@ -163,6 +176,7 @@ export class SquirrelModel {
       lens: { value: new T.Vector2() },
       strength: { value: 1 },
       gilded: { value: 0 },
+      examine: { value: 0 },
     };
     this.hands = [];
     const create = (g, mat) => {
@@ -204,13 +218,14 @@ export class SquirrelModel {
     this.grasp = mix(this.grasp, target, 1 - exp(-dt * 23));
     const hold = this.grasp;
     this.closeUp = mix(this.closeUp || 0, examine ? hold : 0, 1 - exp(-dt * 12));
-    const lower = hold * (1 - this.closeUp) * 17;
+    this.shared.examine.value = this.closeUp;
+    const lower = hold * (1 - this.closeUp) * 17 - this.closeUp * (2.31 + 0.51 * sin(2.6 * time));
     this.climb = mix(this.climb, Number(!!p.climb), 1 - exp(-dt * 15));
     this.reach = mix(this.reach, Number(!p.climb && !p.grounded), 1 - exp(-dt * 12));
     this.motion = mix(this.motion, clamp(p.speed / 4.5, 0, 1), 1 - exp(-dt * 9));
     const gait = p.gait,
       active = this.motion;
-    const roll = hold * (0.106 * sin(6.7 * age) + 0.16 * sin(age * 2.9));
+    const roll = hold * (0.086 * sin(4.4 * age) + 0.22 * sin(age * 2.14));
     for (const { sign: s, u } of this.hands) {
       const step = sin(gait + s * 1.57);
       const climb = this.climb * (1 - hold);
@@ -240,6 +255,6 @@ export class SquirrelModel {
     const d = smooth(0.24, 0.81, hold);
     this.held.scale.setScalar(1000 * d);
     this.held.position.set(6 * sin(roll), -9.45 - 33 * (1 - hold) - lower, -62 - 8 * (1 - hold));
-    this.held.rotation.set(0.07 + 0.14 * sin(time * 1.1), -time * 0.94, roll + 0.045);
+    this.held.rotation.set(0.19 + 0.23 * sin(time * 1.1), 0.89 * sin(age * 1.6), roll + 0.045, 'ZXY');
   }
 }
